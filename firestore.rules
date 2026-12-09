@@ -1,0 +1,193 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'spaik05.ferreira@gmail.com';
+    }
+
+    function isValidDepartamento(dep) {
+      return dep in [
+        'Evangelismo e Missão Global',
+        'Ministério Jovem / Universitários',
+        'Desbravadores e Aventureiros',
+        'ADRA / Ação Solidária (ASA)',
+        'Educação Adventista',
+        'Ministério da Mulher / Família',
+        'Ministério da Criança / Adolescente',
+        'Escola Sabatina / Ministério Pessoal',
+        'Saúde / Mordomia Cristã',
+        'Institucional / Administração'
+      ];
+    }
+
+    function isValidAutorizacao(aut) {
+      return aut in ['Pendente', 'Assinada', 'Não se aplica'];
+    }
+
+    function isValidStatus(st) {
+      return st in ['Sugestão', 'Em Produção', 'Em Aprovação', 'Publicado'];
+    }
+
+    function isValidPrioridade(pr) {
+      return pr in ['Baixa', 'Média', 'Alta', 'Urgente'];
+    }
+
+    function isValidFormato(fmt) {
+      return fmt in [
+        'Portal Adventista (Notícias)',
+        'Instagram / Reels ANPa',
+        'TV Novo Tempo / Revista NT',
+        'Rádio Novo Tempo',
+        'Imprensa Externa / Release'
+      ];
+    }
+
+    function isValidOrigem(orig) {
+      return orig in ['Líder Local', 'Comunicação ANPa'];
+    }
+
+    function isValidPauta(data) {
+      return data.keys().hasOnly([
+          'titulo', 'departamento', 'localDistrito', 'dataPrevista', 'autorizacao',
+          'liderNome', 'liderContato', 'personagem', 'descricao', 'status',
+          'prioridade', 'formato', 'responsavel', 'origem', 'autorUid',
+          'autorEmail', 'criadoEm', 'notasEditoriais', 'atualizadoEm'
+        ]) &&
+        data.titulo is string && data.titulo.size() >= 5 && data.titulo.size() <= 160 &&
+        data.departamento is string && isValidDepartamento(data.departamento) &&
+        data.localDistrito is string && data.localDistrito.size() >= 3 && data.localDistrito.size() <= 140 &&
+        data.dataPrevista is string && data.dataPrevista.size() == 10 && data.dataPrevista.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.autorizacao is string && isValidAutorizacao(data.autorizacao) &&
+        data.liderNome is string && data.liderNome.size() >= 2 && data.liderNome.size() <= 100 &&
+        data.liderContato is string && data.liderContato.size() >= 3 && data.liderContato.size() <= 25 &&
+        data.personagem is string && data.personagem.size() >= 3 && data.personagem.size() <= 140 &&
+        data.descricao is string && data.descricao.size() >= 10 && data.descricao.size() <= 4000 &&
+        data.status is string && isValidStatus(data.status) &&
+        data.prioridade is string && isValidPrioridade(data.prioridade) &&
+        data.formato is string && isValidFormato(data.formato) &&
+        data.responsavel is string && data.responsavel.size() >= 2 && data.responsavel.size() <= 100 &&
+        data.origem is string && isValidOrigem(data.origem) &&
+        data.autorUid is string && isValidId(data.autorUid) &&
+        data.autorEmail is string && data.autorEmail.size() >= 3 && data.autorEmail.size() <= 254 &&
+        data.criadoEm is timestamp &&
+        (!('notasEditoriais' in data) || (data.notasEditoriais is string && data.notasEditoriais.size() <= 1000)) &&
+        (!('atualizadoEm' in data) || data.atualizadoEm is timestamp);
+    }
+
+    function isValidPautaLeaderCreate(data) {
+      return data.keys().hasAll([
+          'titulo', 'departamento', 'localDistrito', 'dataPrevista', 'autorizacao',
+          'liderNome', 'liderContato', 'personagem', 'descricao', 'status',
+          'prioridade', 'formato', 'responsavel', 'origem', 'autorUid',
+          'autorEmail', 'criadoEm'
+        ]) &&
+        data.keys().hasOnly([
+          'titulo', 'departamento', 'localDistrito', 'dataPrevista', 'autorizacao',
+          'liderNome', 'liderContato', 'personagem', 'descricao', 'status',
+          'prioridade', 'formato', 'responsavel', 'origem', 'autorUid',
+          'autorEmail', 'criadoEm'
+        ]) &&
+        isValidPauta(data) &&
+        data.autorUid == request.auth.uid &&
+        data.autorEmail == request.auth.token.email &&
+        data.status == 'Sugestão' &&
+        data.prioridade == 'Média' &&
+        data.formato == 'Portal Adventista (Notícias)' &&
+        data.responsavel == 'A definir' &&
+        data.origem == 'Líder Local' &&
+        data.criadoEm == request.time;
+    }
+
+    function isValidPautaAdminCreate(data) {
+      return data.keys().hasAll([
+          'titulo', 'departamento', 'localDistrito', 'dataPrevista', 'autorizacao',
+          'liderNome', 'liderContato', 'personagem', 'descricao', 'status',
+          'prioridade', 'formato', 'responsavel', 'origem', 'autorUid',
+          'autorEmail', 'criadoEm'
+        ]) &&
+        data.keys().hasOnly([
+          'titulo', 'departamento', 'localDistrito', 'dataPrevista', 'autorizacao',
+          'liderNome', 'liderContato', 'personagem', 'descricao', 'status',
+          'prioridade', 'formato', 'responsavel', 'origem', 'autorUid',
+          'autorEmail', 'criadoEm', 'notasEditoriais'
+        ]) &&
+        isValidPauta(data) &&
+        data.autorUid == request.auth.uid &&
+        data.autorEmail == request.auth.token.email &&
+        data.criadoEm == request.time;
+    }
+
+    function isImmutablePautaCore() {
+      return incoming().autorUid == existing().autorUid &&
+        incoming().autorEmail == existing().autorEmail &&
+        incoming().criadoEm == existing().criadoEm &&
+        incoming().origem == existing().origem &&
+        incoming().atualizadoEm == request.time;
+    }
+
+    match /admins/{userId} {
+      allow get: if isVerifiedUser() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if false;
+      allow create, update, delete: if false;
+    }
+
+    match /pautas_anpa/{pautaId} {
+      allow get: if isVerifiedUser() && isValidId(pautaId) && (existing().autorUid == request.auth.uid || isAdmin());
+      allow list: if isVerifiedUser() && (resource.data.autorUid == request.auth.uid || isAdmin());
+
+      allow create: if isVerifiedUser() && isValidId(pautaId) && (
+        isValidPautaLeaderCreate(incoming()) ||
+        (isAdmin() && isValidPautaAdminCreate(incoming()))
+      );
+
+      allow update: if isVerifiedUser() && isValidId(pautaId) && isValidPauta(incoming()) && isImmutablePautaCore() && (
+        (
+          isAdmin() &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'titulo', 'departamento', 'localDistrito', 'dataPrevista', 'autorizacao',
+            'liderNome', 'liderContato', 'personagem', 'descricao',
+            'status', 'prioridade', 'formato', 'responsavel', 'notasEditoriais', 'atualizadoEm'
+          ])
+        ) || (
+          existing().autorUid == request.auth.uid &&
+          existing().status == 'Sugestão' &&
+          incoming().status == 'Sugestão' &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'titulo', 'departamento', 'localDistrito', 'dataPrevista', 'autorizacao',
+            'liderNome', 'liderContato', 'personagem', 'descricao', 'atualizadoEm'
+          ])
+        )
+      );
+
+      allow delete: if isVerifiedUser() && isValidId(pautaId) && (
+        isAdmin() || (existing().autorUid == request.auth.uid && existing().status == 'Sugestão')
+      );
+    }
+  }
+}

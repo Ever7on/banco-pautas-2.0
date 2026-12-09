@@ -1,0 +1,189 @@
+{
+  "entities": {
+    "PautaSuggestion": {
+      "title": "Sugestão e Pauta Editorial ANPa",
+      "description": "Pauta jornalística ou sugestão enviada por líder de comunicação local ou criada pela equipe editorial da Associação Norte do Pará (IASD).",
+      "type": "object",
+      "properties": {
+        "titulo": {
+          "type": "string",
+          "description": "Título ou assunto principal da pauta.",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "departamento": {
+          "type": "string",
+          "description": "Departamento ou ministério responsável pela ação.",
+          "enum": [
+            "Evangelismo e Missão Global",
+            "Ministério Jovem / Universitários",
+            "Desbravadores e Aventureiros",
+            "ADRA / Ação Solidária (ASA)",
+            "Educação Adventista",
+            "Ministério da Mulher / Família",
+            "Ministério da Criança / Adolescente",
+            "Escola Sabatina / Ministério Pessoal",
+            "Saúde / Mordomia Cristã",
+            "Institucional / Administração"
+          ]
+        },
+        "localDistrito": {
+          "type": "string",
+          "description": "Igreja, distrito e município onde ocorre a ação.",
+          "minLength": 3,
+          "maxLength": 140
+        },
+        "dataPrevista": {
+          "type": "string",
+          "format": "date",
+          "description": "Data prevista do evento ou ação (YYYY-MM-DD).",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "autorizacao": {
+          "type": "string",
+          "description": "Status da autorização de uso de imagem.",
+          "enum": ["Pendente", "Assinada", "Não se aplica"]
+        },
+        "liderNome": {
+          "type": "string",
+          "description": "Nome completo do líder de comunicação ou responsável.",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "liderContato": {
+          "type": "string",
+          "description": "Telefone/WhatsApp de contato.",
+          "minLength": 3,
+          "maxLength": 25
+        },
+        "personagem": {
+          "type": "string",
+          "description": "Líder / Contato / Entrevistado da pauta.",
+          "minLength": 3,
+          "maxLength": 140
+        },
+        "descricao": {
+          "type": "string",
+          "description": "Briefing e detalhes completos da pauta.",
+          "minLength": 10,
+          "maxLength": 4000
+        },
+        "status": {
+          "type": "string",
+          "description": "Coluna editorial do Kanban ANPa.",
+          "enum": ["Sugestão", "Em Produção", "Em Aprovação", "Publicado"]
+        },
+        "prioridade": {
+          "type": "string",
+          "description": "Prioridade editorial atribuída pela Comunicação ANPa.",
+          "enum": ["Baixa", "Média", "Alta", "Urgente"]
+        },
+        "formato": {
+          "type": "string",
+          "description": "Canal ou formato previsto de publicação.",
+          "enum": [
+            "Portal Adventista (Notícias)",
+            "Instagram / Reels ANPa",
+            "TV Novo Tempo / Revista NT",
+            "Rádio Novo Tempo",
+            "Imprensa Externa / Release"
+          ]
+        },
+        "responsavel": {
+          "type": "string",
+          "description": "Editor ou produtor responsável na ANPa.",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "origem": {
+          "type": "string",
+          "description": "Origem do registro.",
+          "enum": ["Líder Local", "Comunicação ANPa"]
+        },
+        "autorUid": {
+          "type": "string",
+          "description": "UID do usuário autenticado que criou o registro.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "autorEmail": {
+          "type": "string",
+          "format": "email",
+          "description": "E-mail verificado do usuário que criou o registro.",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "notasEditoriais": {
+          "type": "string",
+          "description": "Observações e retorno da equipe editorial da Comunicação ANPa.",
+          "maxLength": 1000
+        },
+        "criadoEm": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Carimbo de data/hora de criação no servidor."
+        },
+        "atualizadoEm": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Carimbo de data/hora da última atualização no servidor."
+        }
+      },
+      "required": [
+        "titulo",
+        "departamento",
+        "localDistrito",
+        "dataPrevista",
+        "autorizacao",
+        "liderNome",
+        "liderContato",
+        "personagem",
+        "descricao",
+        "status",
+        "prioridade",
+        "formato",
+        "responsavel",
+        "origem",
+        "autorUid",
+        "autorEmail",
+        "criadoEm"
+      ]
+    },
+    "AdminUser": {
+      "title": "Administrador Editorial ANPa",
+      "description": "Registro de membro autorizado da equipe editorial de Comunicação ANPa.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "nome": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "criadoEm": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "nome", "criadoEm"]
+    }
+  },
+  "firestore": {
+    "/pautas_anpa/{pautaId}": {
+      "schema": { "$ref": "#/entities/PautaSuggestion" },
+      "description": "Pautas e sugestões enviadas pelos líderes locais e gerenciadas no painel Kanban da Comunicação ANPa."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Contas administrativas da equipe editorial da Comunicação ANPa."
+    }
+  }
+}

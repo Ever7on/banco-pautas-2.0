@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Portal dos Líderes de Comunicação | Associação Norte do Pará - IASD</title>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    @font-face {
+      font-family: 'AdventSansLogo';
+      src: url('AdventSans-Logo.ttf') format('truetype');
+      font-weight: normal;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    :root {
+      --iasd-navy: #003366;
+      --iasd-blue: #004c8c;
+      --iasd-teal: #007a87;
+      --iasd-teal-dark: #005f69;
+      --iasd-teal-light: #e6f3f5;
+      --iasd-gold: #c69214;
+      --iasd-gold-light: #fef9ec;
+      --bg-page: #f1f5f9;
+      --text-main: #1e293b;
+      --text-muted: #475569;
+      --border: #cbd5e1;
+      --radius-lg: 14px;
+      --radius-md: 8px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      line-height: 1.55;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Cabeçalho Superior */
+    header {
+      background-color: var(--iasd-navy);
+      color: #ffffff;
+      padding: 0.9rem 1.5rem;
+      border-bottom: 3px solid var(--iasd-gold);
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.14);
+    }
+
+    .header-inner {
+      max-width: 920px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.85rem;
+    }
+
+    .brand img {
+      height: 46px;
+      width: auto;
+      background: #ffffff;
+      padding: 3px;
+      border-radius: 8px;
+      object-fit: contain;
+    }
+
+    .brand-title {
+      font-family: 'AdventSansLogo', 'Segoe UI', sans-serif;
+      font-size: 1.2rem;
+      font-weight: 700;
+      line-height: 1.2;
+    }
+
+    .brand-subtitle {
+      font-size: 0.8rem;
+      color: #dbeafe;
+    }
+
+    .btn-header {
+      background-color: rgba(255, 255, 255, 0.14);
+      color: #ffffff;
+      text-decoration: none;
+      padding: 0.5rem 0.9rem;
+      border-radius: var(--radius-md);
+      font-size: 0.84rem;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      transition: background 0.2s;
+    }
+
+    .btn-header:hover {
+      background-color: rgba(255, 255, 255, 0.24);
+    }
+
+    /* Banner de Saudação (Hero) */
+    .welcome-hero {
+      background: linear-gradient(135deg, var(--iasd-navy) 0%, var(--iasd-blue) 65%, var(--iasd-teal) 100%);
+      color: #ffffff;
+      padding: 3.25rem 1.5rem 4rem;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .hero-inner {
+      max-width: 920px;
+      margin: 0 auto;
+    }
+
+    .hero-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      background-color: rgba(255, 255, 255, 0.15);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      color: #fef08a;
+      font-size: 0.8rem;
+      font-weight: 700;
+      padding: 0.35rem 0.85rem;
+      border-radius: 999px;
+      margin-bottom: 1rem;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+
+    .welcome-hero h1 {
+      font-family: 'AdventSansLogo', 'Segoe UI', sans-serif;
+      font-size: 2.1rem;
+      line-height: 1.25;
+      margin-bottom: 0.85rem;
+      max-width: 720px;
+    }
+
+    .welcome-hero p {
+      font-size: 1.05rem;
+      color: #e2e8f0;
+      max-width: 680px;
+      margin-bottom: 1.75rem;
+    }
+
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.85rem;
+      align-items: center;
+    }
+
+    .btn-cta {
+      background-color: var(--iasd-gold);
+      color: #ffffff;
+      text-decoration: none;
+      padding: 0.9rem 1.65rem;
+      border-radius: var(--radius-md);
+      font-size: 1rem;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.55rem;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.22);
+      transition: transform 0.2s, background-color 0.2s;
+      border: none;
+      cursor: pointer;
+    }
+
+    .btn-cta:hover {
+      background-color: #b08010;
+      transform: translateY(-2px);
+    }
+
+    .btn-cta i {
+      width: 20px;
+      height: 20px;
+    }
+
+    /* Container Principal */
+    main {
+      max-width: 920px;
+      width: 100%;
+      margin: -2rem auto 3rem;
+      padding: 0 1.25rem;
+      flex: 1;
+      position: relative;
+      z-index: 10;
+    }
+
+    /* Cartões de Orientação Rápida */
+    .tips-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 1rem;
+      margin-bottom: 1.75rem;
+    }
+
+    .tip-card {
+      background: #ffffff;
+      border-radius: var(--radius-lg);
+      padding: 1.2rem;
+      box-shadow: 0 4px 12px rgba(0, 51, 102, 0.07);
+      border-top: 3px solid var(--iasd-teal);
+    }
+
+    .tip-card.gold {
+      border-top-color: var(--iasd-gold);
+    }
+
+    .tip-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 8px;
+      background: var(--iasd-teal-light);
+      color: var(--iasd-teal);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 0.75rem;
+    }
+
+    .tip-card.gold .tip-icon {
+      background: var(--iasd-gold-light);
+      color: var(--iasd-gold);
+    }
+
+    .tip-card h3 {
+      font-size: 0.95rem;
+      color: var(--iasd-navy);
+      margin-bottom: 0.3rem;
+    }
+
+    .tip-card p {
+      font-size: 0.84rem;
+      color: var(--text-muted);
+    }
+
+    /* Card do Formulário */
+    .form-card {
+      background: #ffffff;
+      border-radius: var(--radius-lg);
+      padding: 2.25rem;
+      box-shadow: 0 6px 24px rgba(0, 51, 102, 0.08);
+      border: 1px solid #e2e8f0;
+      scroll-margin-top: 85px;
+    }
+
+    .form-header {
+      margin-bottom: 1.6rem;
+      padding-bottom: 1rem;
+      border-bottom: 1px solid #e2e8f0;
+    }
+
+    .form-header h2 {
+      font-family: 'AdventSansLogo', 'Segoe UI', sans-serif;
+      color: var(--iasd-navy);
+      font-size: 1.35rem;
+      margin-bottom: 0.3rem;
+    }
+
+    .form-header p {
+      font-size: 0.9rem;
+      color: var(--text-muted);
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.1rem;
+    }
+
+    .full {
+      grid-column: 1 / -1;
+    }
+
+    label {
+      display: block;
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: var(--iasd-navy);
+      margin-bottom: 0.38rem;
+    }
+
+    input, select, textarea {
+      width: 100%;
+      padding: 0.7rem 0.9rem;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      font-size: 0.93rem;
+      font-family: inherit;
+      color: var(--text-main);
+      background-color: #ffffff;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: var(--iasd-teal);
+      box-shadow: 0 0 0 3px rgba(0, 122, 135, 0.14);
+    }
+
+    textarea {
+      min-height: 120px;
+      resize: vertical;
+    }
+
+    .btn-submit {
+      margin-top: 1.4rem;
+      width: 100%;
+      padding: 0.95rem;
+      background-color: var(--iasd-teal);
+      color: #ffffff;
+      border: none;
+      border-radius: var(--radius-md);
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.55rem;
+      transition: background-color 0.2s;
+    }
+
+    .btn-submit:hover {
+      background-color: var(--iasd-teal-dark);
+    }
+
+    .btn-submit:disabled {
+      opacity: 0.65;
+      cursor: not-allowed;
+    }
+
+    /* Tela de Sucesso */
+    .success-box {
+      display: none;
+      text-align: center;
+      padding: 2.5rem 1rem;
+    }
+
+    .success-box h3 {
+      color: #15803d;
+      font-size: 1.4rem;
+      margin: 0.85rem 0 0.5rem;
+    }
+
+    .success-box p {
+      color: var(--text-muted);
+      max-width: 520px;
+      margin: 0 auto 1.6rem;
+    }
+
+    .btn-new {
+      padding: 0.75rem 1.4rem;
+      background-color: var(--iasd-navy);
+      color: #ffffff;
+      border: none;
+      border-radius: var(--radius-md);
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+    }
+
+    footer {
+      text-align: center;
+      padding: 1.5rem;
+      font-size: 0.82rem;
+      color: #64748b;
+      border-top: 1px solid #e2e8f0;
+      background: #ffffff;
+    }
+
+    @media (max-width: 720px) {
+      .tips-grid {
+        grid-template-columns: 1fr;
+      }
+      .welcome-hero h1 {
+        font-size: 1.65rem;
+      }
+    }
+
+    @media (max-width: 600px) {
+      .grid {
+        grid-template-columns: 1fr;
+      }
+      .form-card {
+        padding: 1.5rem;
+      }
+      .btn-header span {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Barra Superior -->
+  <header>
+    <div class="header-inner">
+      <div class="brand">
+        <img src="logo.jpg" alt="Logo Igreja Adventista do Sétimo Dia - ANPa" onerror="this.style.display='none'" />
+        <div>
+          <div class="brand-title">Comunicação ANPa</div>
+          <div class="brand-subtitle">Associação Norte do Pará • IASD</div>
+        </div>
+      </div>
+
+      <a href="#formulario-pauta" class="btn-header" onclick="focarFormulario()">
+        <i data-lucide="file-plus-2"></i>
+        <span>Enviar Pauta</span>
+      </a>
+    </div>
+  </header>
+
+  <!-- Saudação aos Líderes de Comunicação -->
+  <section class="welcome-hero">
+    <div class="hero-inner">
+      <div class="hero-badge">
+        <i data-lucide="sparkles" style="width: 14px; height: 14px;"></i>
+        Rede de Comunicação • Igrejas e Distritos
+      </div>
+      <h1>Olá, Líder de Comunicação! Que alegria ter você nessa missão.</h1>
+      <p>
+        Você é a ponte entre o que Deus está realizando na sua congregação e toda a Igreja no Norte do Pará. Compartilhe projetos sociais, ações missionárias, testemunhos e eventos da sua igreja para divulgarmos nos canais oficiais da ANPa.
+      </p>
+      <div class="hero-actions">
+        <a href="#formulario-pauta" class="btn-cta" onclick="focarFormulario()">
+          <i data-lucide="pen-square"></i>
+          Preencher Sugestão de Pauta
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <main>
+    <!-- Orientações Rápidas -->
+    <section class="tips-grid">
+      <div class="tip-card">
+        <div class="tip-icon"><i data-lucide="heart-handshake"></i></div>
+        <h3>Histórias que Inspiram</h3>
+        <p>Priorize ações com impacto na comunidade, testemunhos de transformação e projetos evangelísticos locais.</p>
+      </div>
+      <div class="tip-card gold">
+        <div class="tip-icon"><i data-lucide="calendar-clock"></i></div>
+        <h3>Envie com Antecedência</h3>
+        <p>Sempre que possível, envie a pauta antes do evento acontecer para planejarmos a cobertura ou roteiro.</p>
+      </div>
+      <div class="tip-card">
+        <div class="tip-icon"><i data-lucide="camera"></i></div>
+        <h3>Fotos e Vídeos Locais</h3>
+        <p>Informe se a equipe de comunicação da sua igreja já possui registros em boa qualidade (horizontal para portal e vertical para Reels).</p>
+      </div>
+    </section>
+
+    <!-- Formulário de Sugestão -->
+    <section class="form-card" id="formulario-pauta">
+      <div id="formContainer">
+        <div class="form-header">
+          <h2>Formulário de Sugestão de Pauta</h2>
+          <p>Preencha os campos abaixo com as informações principais. Nossa equipe entrará em contato pelo WhatsApp se precisar de material complementar.</p>
+        </div>
+
+        <form id="sugestaoForm">
+          <div class="grid">
+            <div class="full">
+              <label for="titulo">Título ou Assunto da Pauta *</label>
+              <input type="text" id="titulo" required placeholder="Ex.: Feira de Saúde atende mais de 300 moradores em Castanhal" />
+            </div>
+
+            <div>
+              <label for="departamento">Departamento / Ministério *</label>
+              <select id="departamento" required>
+                <option value="Evangelismo e Missão Global">Evangelismo e Missão Global</option>
+                <option value="Ministério Jovem / Universitários">Ministério Jovem / Universitários</option>
+                <option value="Desbravadores e Aventureiros">Desbravadores e Aventureiros</option>
+                <option value="ADRA / Ação Solidária (ASA)">ADRA / Ação Solidária (ASA)</option>
+                <option value="Educação Adventista">Educação Adventista</option>
+                <option value="Ministério da Mulher / Família">Ministério da Mulher / Família</option>
+                <option value="Ministério da Criança / Adolescente">Ministério da Criança / Adolescente</option>
+                <option value="Escola Sabatina / Ministério Pessoal">Escola Sabatina / Ministério Pessoal</option>
+                <option value="Saúde / Mordomia Cristã">Saúde / Mordomia Cristã</option>
+                <option value="Institucional / Administração">Institucional / Administração</option>
+              </select>
+            </div>
+
+            <div>
+              <label for="localDistrito">Igreja / Distrito / Município *</label>
+              <input type="text" id="localDistrito" required placeholder="Ex.: IASD Central de Marituba - Distrito Sede" />
+            </div>
+
+            <div>
+              <label for="dataPrevista">Data do Evento / Ação *</label>
+              <input type="date" id="dataPrevista" required />
+            </div>
+
+            <div>
+              <label for="autorizacao">Autorização de Uso de Imagem</label>
+              <select id="autorizacao">
+                <option value="Pendente">Ainda será coletada</option>
+                <option value="Assinada">Já temos autorização assinada</option>
+                <option value="Não se aplica">Não se aplica</option>
+              </select>
+            </div>
+
+            <div>
+              <label for="liderNome">Seu Nome (Diretor de Comunicação / Líder) *</label>
+              <input type="text" id="liderNome" required placeholder="Nome completo" />
+            </div>
+
+            <div>
+              <label for="liderContato">WhatsApp para Contato *</label>
+              <input type="tel" id="liderContato" required placeholder="(91) 99999-9999" />
+            </div>
+
+            <div class="full">
+              <label for="descricao">Detalhes da Pauta (O que vai acontecer, quem participa, horários e material disponível) *</label>
+              <textarea id="descricao" required placeholder="Conte os detalhes principais da história, número estimado de participantes, endereço e se a equipe local já tem fotos ou vídeos gravados..."></textarea>
+            </div>
+          </div>
+
+          <button type="submit" class="btn-submit" id="btnEnviar">
+            <i data-lucide="send"></i>
+            Enviar Sugestão para a Comunicação ANPa
+          </button>
+        </form>
+      </div>
+
+      <!-- Confirmação após envio -->
+      <div class="success-box" id="successBox">
+        <i data-lucide="check-circle-2" style="width: 58px; height: 58px; color: #16a34a;"></i>
+        <h3>Pauta enviada com sucesso!</h3>
+        <p>
+          Muito obrigado pela parceria! A equipe de Comunicação da Associação Norte do Pará já recebeu os dados da sua igreja e fará a avaliação editorial.
+        </p>
+        <button class="btn-new" onclick="novaSugestao()">
+          <i data-lucide="plus-circle" style="width: 18px; height: 18px;"></i>
+          Enviar outra sugestão
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    Departamento de Comunicação • Associação Norte do Pará — Igreja Adventista do Sétimo Dia
+  </footer>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getFirestore, collection, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    // COLE AQUI AS CONFIGURAÇÕES DO SEU PROJETO FIREBASE
+    const firebaseConfig = {
+      apiKey: "SUA_API_KEY",
+      authDomain: "SEU_PROJETO.firebaseapp.com",
+      projectId: "SEU_PROJETO",
+      storageBucket: "SEU_PROJETO.appspot.com",
+      messagingSenderId: "SEU_SENDER_ID",
+      appId: "SEU_APP_ID"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+
+    const form = document.getElementById('sugestaoForm');
+    const btnEnviar = document.getElementById('btnEnviar');
+
+    window.focarFormulario = function() {
+      setTimeout(() => {
+        const campoTitulo = document.getElementById('titulo');
+        if (campoTitulo) campoTitulo.focus();
+      }, 450);
+    };
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      btnEnviar.disabled = true;
+      btnEnviar.textContent = 'Enviando sugestão...';
+
+      try {
+        await addDoc(collection(db, "pautas_anpa"), {
+          titulo: document.getElementById('titulo').value.trim(),
+          departamento: document.getElementById('departamento').value,
+          localDistrito: document.getElementById('localDistrito').value.trim(),
+          dataPrevista: document.getElementById('dataPrevista').value,
+          autorizacao: document.getElementById('autorizacao').value,
+          personagem: `${document.getElementById('liderNome').value.trim()} (${document.getElementById('liderContato').value.trim()})`,
+          descricao: document.getElementById('descricao').value.trim(),
+          status: 'Sugestão',
+          prioridade: 'Média',
+          formato: 'Portal Adventista (Notícias)',
+          responsavel: 'A definir',
+          origem: 'Líder Local',
+          criadoEm: serverTimestamp()
+        });
+
+        document.getElementById('formContainer').style.display = 'none';
+        document.getElementById('successBox').style.display = 'block';
+        document.getElementById('formulario-pauta').scrollIntoView({ behavior: 'smooth' });
+      } catch (erro) {
+        alert('Não foi possível enviar no momento. Verifique se as chaves do Firebase foram preenchidas no código.');
+        console.error(erro);
+      } finally {
+        btnEnviar.disabled = false;
+        btnEnviar.innerHTML = '<i data-lucide="send"></i> Enviar Sugestão para a Comunicação ANPa';
+        lucide.createIcons();
+      }
+    });
+
+    window.novaSugestao = function() {
+      form.reset();
+      document.getElementById('successBox').style.display = 'none';
+      document.getElementById('formContainer').style.display = 'block';
+      focarFormulario();
+    };
+
+    lucide.createIcons();
+  </script>
+</body>
+</html>

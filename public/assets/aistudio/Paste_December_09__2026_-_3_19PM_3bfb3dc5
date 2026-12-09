@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Painel Comunicação (Admin) | Associação Norte do Pará - IASD</title>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    @font-face {
+      font-family: 'AdventSansLogo';
+      src: url('AdventSans-Logo.ttf') format('truetype');
+    }
+    :root {
+      --iasd-navy: #003366;
+      --iasd-blue: #004c8c;
+      --iasd-teal: #007a87;
+      --iasd-teal-light: #e6f3f5;
+      --iasd-gold: #c69214;
+      --bg-page: #f1f5f9;
+      --text-main: #1e293b;
+      --text-muted: #64748b;
+      --border: #e2e8f0;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: var(--bg-page);
+      color: var(--text-main);
+      min-height: 100vh;
+    }
+
+    .iasd-symbol-box {
+      background-color: #ffffff;
+      padding: 6px 8px;
+      border-radius: 8px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+    }
+
+    /* Tela de Login */
+    #loginScreen {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(135deg, var(--iasd-navy), var(--iasd-blue));
+      padding: 1rem;
+    }
+    .login-box {
+      background: #fff;
+      padding: 2.25rem;
+      border-radius: 12px;
+      width: 100%;
+      max-width: 400px;
+      box-shadow: 0 20px 25px rgba(0,0,0,0.25);
+      text-align: center;
+      border-top: 4px solid var(--iasd-gold);
+    }
+    .login-symbol { margin-bottom: 1rem; }
+    .login-box h2 { font-family: 'AdventSansLogo', sans-serif; color: var(--iasd-navy); margin-bottom: 0.25rem; }
+    .login-box p { font-size: 0.85rem; color: var(--text-muted); margin-bottom: 1.5rem; }
+    .login-box input {
+      width: 100%;
+      padding: 0.7rem;
+      margin-bottom: 0.85rem;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 0.92rem;
+    }
+    .login-box button {
+      width: 100%;
+      padding: 0.75rem;
+      background: var(--iasd-teal);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .login-box button:hover { background: #00616b; }
+    .login-hint {
+      margin-top: 1rem;
+      font-size: 0.78rem;
+      color: #64748b;
+      background: #f8fafc;
+      padding: 0.55rem;
+      border-radius: 6px;
+      border: 1px dashed #cbd5e1;
+    }
+
+    /* Painel Principal */
+    #appScreen { display: none; }
+    header {
+      background: linear-gradient(135deg, var(--iasd-navy), var(--iasd-blue));
+      color: #fff;
+      padding: 1rem 2rem;
+      border-bottom: 3px solid var(--iasd-gold);
+      position: sticky;
+      top: 0;
+      z-index: 40;
+    }
+    .header-container {
+      max-width: 1560px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+    .brand { display: flex; align-items: center; gap: 1rem; }
+    .brand h1 { font-family: 'AdventSansLogo', sans-serif; font-size: 1.4rem; }
+    .brand span { font-size: 0.82rem; color: #dbeafe; }
+    .header-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.55rem 0.95rem;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      border: none;
+    }
+    .btn i { width: 16px; height: 16px; }
+    .btn-primary { background: var(--iasd-teal); color: #fff; }
+    .btn-light { background: rgba(255,255,255,0.14); color: #fff; border: 1px solid rgba(255,255,255,0.25); }
+    .btn-secondary { background: #e2e8f0; color: var(--text-main); }
+    .btn-danger { background: #fee2e2; color: #b91c1c; }
+
+    main { max-width: 1560px; margin: 0 auto; padding: 1.5rem 2rem 3rem; }
+
+    .toolbar {
+      background: #fff;
+      padding: 1rem;
+      border-radius: 12px;
+      margin-bottom: 1.5rem;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+    }
+    .form-control {
+      padding: 0.55rem 0.8rem;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 0.88rem;
+    }
+    .search-input { flex: 1; min-width: 240px; }
+
+    /* Kanban */
+    .kanban-board {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 1.2rem;
+      align-items: start;
+    }
+    @media (max-width: 1150px) { .kanban-board { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 680px) { .kanban-board { grid-template-columns: 1fr; } }
+
+    .kanban-column {
+      background: #e2e8f0;
+      border-radius: 12px;
+      padding: 0.85rem;
+      min-height: 520px;
+    }
+    .column-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 0.6rem;
+      margin-bottom: 0.75rem;
+      border-bottom: 2px solid rgba(0,0,0,0.06);
+      font-weight: 700;
+      color: var(--iasd-navy);
+      font-size: 0.92rem;
+    }
+    .count-badge {
+      background: #fff;
+      padding: 0.15rem 0.55rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+    }
+    .cards-list { display: flex; flex-direction: column; gap: 0.75rem; min-height: 440px; }
+
+    .pauta-card {
+      background: #fff;
+      border-radius: 8px;
+      padding: 0.9rem;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+      border: 1px solid var(--border);
+      cursor: grab;
+    }
+    .card-top { display: flex; justify-content: space-between; gap: 0.4rem; margin-bottom: 0.45rem; }
+    .badge-depto {
+      font-size: 0.7rem;
+      font-weight: 700;
+      background: var(--iasd-teal-light);
+      color: var(--iasd-teal);
+      padding: 0.18rem 0.5rem;
+      border-radius: 5px;
+    }
+    .badge-origem {
+      font-size: 0.68rem;
+      font-weight: 700;
+      background: #fef3c7;
+      color: #92400e;
+      padding: 0.15rem 0.45rem;
+      border-radius: 4px;
+    }
+    .card-title { font-weight: 700; font-size: 0.94rem; margin-bottom: 0.4rem; }
+    .card-desc {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      margin-bottom: 0.6rem;
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .card-meta {
+      font-size: 0.76rem;
+      color: #475569;
+      border-top: 1px solid #f1f5f9;
+      padding-top: 0.5rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+    }
+    .card-actions { display: flex; justify-content: flex-end; gap: 0.35rem; margin-top: 0.6rem; }
+    .icon-btn {
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      padding: 0.25rem 0.45rem;
+      font-size: 0.74rem;
+      cursor: pointer;
+    }
+    .icon-btn:hover { background: var(--iasd-navy); color: #fff; }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+      z-index: 100;
+    }
+    .modal-backdrop.active { display: flex; }
+    .modal {
+      background: #fff;
+      border-radius: 12px;
+      width: 100%;
+      max-width: 680px;
+      max-height: 92vh;
+      overflow-y: auto;
+    }
+    .modal-header {
+      background: var(--iasd-navy);
+      color: #fff;
+      padding: 1rem 1.4rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .modal-body {
+      padding: 1.4rem;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.9rem;
+    }
+    .full { grid-column: 1 / -1; }
+    .modal-body label { display: block; font-size: 0.8rem; font-weight: 700; color: var(--iasd-navy); margin-bottom: 0.3rem; }
+    .modal-body input, .modal-body select, .modal-body textarea { width: 100%; padding: 0.55rem; border: 1px solid #cbd5e1; border-radius: 8px; }
+    .modal-footer {
+      padding: 1rem 1.4rem;
+      background: #f8fafc;
+      display: flex;
+      justify-content: space-between;
+      border-top: 1px solid var(--border);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- TELA DE LOGIN -->
+  <div id="loginScreen">
+    <div class="login-box">
+      <div class="login-symbol">
+        <svg viewBox="0 0 220 200" xmlns="http://www.w3.org/2000/svg" fill="#003366" style="height: 62px; width: auto;">
+          <path d="M98 10 C82 34, 48 56, 48 92 C48 112, 60 128, 74 137 C66 125, 62 111, 65 95 C70 70, 92 48, 98 10 Z"/>
+          <path d="M97 34 C84 54, 62 72, 62 100 C62 115, 70 127, 81 134 C76 124, 74 113, 77 100 C81 79, 94 60, 97 34 Z"/>
+          <path d="M96 58 C86 73, 75 87, 75 107 C75 118, 80 127, 88 132 C85 124, 84 116, 86 106 C89 91, 95 76, 96 58 Z"/>
+          <path d="M118 52 C131 72, 160 88, 160 116 C160 130, 151 141, 141 147 C147 139, 149 129, 147 118 C143 99, 124 82, 118 52 Z"/>
+          <path d="M117 72 C127 88, 147 101, 147 122 C147 133, 141 141, 134 146 C138 139, 139 131, 137 122 C134 107, 121 93, 117 72 Z"/>
+          <path d="M116 91 C124 103, 135 113, 135 128 C135 136, 131 142, 126 146 C128 140, 129 134, 128 127 C126 116, 119 105, 116 91 Z"/>
+          <path d="M10 184 L48 150 C70 148, 88 151, 102 157 L102 166 L88 166 L88 175 L102 175 L102 192 L114 192 L114 175 L128 175 L128 166 L114 166 L114 157 C128 151, 146 148, 168 150 L206 184 C172 177, 140 179, 116 188 L116 192 L100 192 L100 188 C76 179, 44 177, 10 184 Z"/>
+        </svg>
+      </div>
+      <h2>Painel de Pautas</h2>
+      <p>Comunicação • Associação Norte do Pará</p>
+      <form id="loginForm">
+        <input type="email" id="loginEmail" value="comunicacao@anpa.org.br" placeholder="E-mail institucional" required />
+        <input type="password" id="loginSenha" value="anpa2026" placeholder="Senha" required />
+        <button type="submit">Entrar no Painel</button>
+      </form>
+      <div class="login-hint">
+        Acesso de demonstração já preenchido:<br>
+        <strong>comunicacao@anpa.org.br</strong> / <strong>anpa2026</strong>
+      </div>
+    </div>
+  </div>
+
+  <!-- PAINEL ADMINISTRATIVO -->
+  <div id="appScreen">
+    <header>
+      <div class="header-container">
+        <div class="brand">
+          <div class="iasd-symbol-box" title="Igreja Adventista do Sétimo Dia">
+            <svg viewBox="0 0 220 200" xmlns="http://www.w3.org/2000/svg" fill="#003366" style="height: 38px; width: auto; display: block;">
+              <path d="M98 10 C82 34, 48 56, 48 92 C48 112, 60 128, 74 137 C66 125, 62 111, 65 95 C70 70, 92 48, 98 10 Z"/>
+              <path d="M97 34 C84 54, 62 72, 62 100 C62 115, 70 127, 81 134 C76 124, 74 113, 77 100 C81 79, 94 60, 97 34 Z"/>
+              <path d="M96 58 C86 73, 75 87, 75 107 C75 118, 80 127, 88 132 C85 124, 84 116, 86 106 C89 91, 95 76, 96 58 Z"/>
+              <path d="M118 52 C131 72, 160 88, 160 116 C160 130, 151 141, 141 147 C147 139, 149 129, 147 118 C143 99, 124 82, 118 52 Z"/>
+              <path d="M117 72 C127 88, 147 101, 147 122 C147 133, 141 141, 134 146 C138 139, 139 131, 137 122 C134 107, 121 93, 117 72 Z"/>
+              <path d="M116 91 C124 103, 135 113, 135 128 C135 136, 131 142, 126 146 C128 140, 129 134, 128 127 C126 116, 119 105, 116 91 Z"/>
+              <path d="M10 184 L48 150 C70 148, 88 151, 102 157 L102 166 L88 166 L88 175 L102 175 L102 192 L114 192 L114 175 L128 175 L128 166 L114 166 L114 157 C128 151, 146 148, 168 150 L206 184 C172 177, 140 179, 116 188 L116 192 L100 192 L100 188 C76 179, 44 177, 10 184 Z"/>
+            </svg>
+          </div>
+          <div>
+            <h1>Gestão de Pautas • ANPa</h1>
+            <span>Sugestões das Igrejas & Produção Jornalística</span>
+          </div>
+        </div>
+        <div class="header-actions">
+          <button class="btn btn-light" onclick="exportarExcel()"><i data-lucide="file-spreadsheet"></i> Exportar Excel</button>
+          <button class="btn btn-primary" onclick="abrirModal()"><i data-lucide="plus-circle"></i> Nova Pauta</button>
+          <button class="btn btn-light" onclick="sair()"><i data-lucide="log-out"></i> Sair</button>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <div class="toolbar">
+        <input type="text" id="filtroTexto" class="form-control search-input" placeholder="Buscar por título, igreja, distrito ou líder..." oninput="renderizar()" />
+        <select id="filtroDepto" class="form-control" onchange="renderizar()">
+          <option value="">Todos os Departamentos</option>
+          <option value="Evangelismo e Missão Global">Evangelismo e Missão Global</option>
+          <option value="Ministério Jovem / Universitários">Ministério Jovem / Universitários</option>
+          <option value="Desbravadores e Aventureiros">Desbravadores e Aventureiros</option>
+          <option value="ADRA / Ação Solidária (ASA)">ADRA / Ação Solidária (ASA)</option>
+          <option value="Educação Adventista">Educação Adventista</option>
+          <option value="Ministério da Mulher / Família">Ministério da Mulher / Família</option>
+          <option value="Ministério da Criança / Adolescente">Ministério da Criança / Adolescente</option>
+          <option value="Escola Sabatina / Ministério Pessoal">Escola Sabatina / Ministério Pessoal</option>
+          <option value="Saúde / Mordomia Cristã">Saúde / Mordomia Cristã</option>
+          <option value="Institucional / Administração">Institucional / Administração</option>
+        </select>
+      </div>
+
+      <div class="kanban-board">
+        <div class="kanban-column" ondragover="event.preventDefault()" ondrop="soltar(event, 'Sugestão')">
+          <div class="column-header"><span>Sugestões Recebidas</span><span class="count-badge" id="cnt-Sugestão">0</span></div>
+          <div class="cards-list" id="col-Sugestão"></div>
+        </div>
+        <div class="kanban-column" ondragover="event.preventDefault()" ondrop="soltar(event, 'Em Produção')">
+          <div class="column-header"><span>Em Produção</span><span class="count-badge" id="cnt-Em Produção">0</span></div>
+          <div class="cards-list" id="col-Em Produção"></div>
+        </div>
+        <div class="kanban-column" ondragover="event.preventDefault()" ondrop="soltar(event, 'Em Aprovação')">
+          <div class="column-header"><span>Em Aprovação</span><span class="count-badge" id="cnt-Em Aprovação">0</span></div>
+          <div class="cards-list" id="col-Em Aprovação"></div>
+        </div>
+        <div class="kanban-column" ondragover="event.preventDefault()" ondrop="soltar(event, 'Publicado')">
+          <div class="column-header"><span>Publicado</span><span class="count-badge" id="cnt-Publicado">0</span></div>
+          <div class="cards-list" id="col-Publicado"></div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- MODAL DE EDIÇÃO / CRIAÇÃO -->
+  <div class="modal-backdrop" id="modalPauta">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="modalTitulo">Detalhes da Pauta</h3>
+        <button onclick="fecharModal()" style="background:none;border:none;color:#fff;font-size:1.4rem;cursor:pointer;">&times;</button>
+      </div>
+      <form id="formAdmin">
+        <input type="hidden" id="pautaId" />
+        <div class="modal-body">
+          <div class="full">
+            <label>Título da Pauta *</label>
+            <input type="text" id="titulo" required />
+          </div>
+          <div>
+            <label>Departamento / Ministério</label>
+            <select id="departamento">
+              <option value="Evangelismo e Missão Global">Evangelismo e Missão Global</option>
+              <option value="Ministério Jovem / Universitários">Ministério Jovem / Universitários</option>
+              <option value="Desbravadores e Aventureiros">Desbravadores e Aventureiros</option>
+              <option value="ADRA / Ação Solidária (ASA)">ADRA / Ação Solidária (ASA)</option>
+              <option value="Educação Adventista">Educação Adventista</option>
+              <option value="Ministério da Mulher / Família">Ministério da Mulher / Família</option>
+              <option value="Ministério da Criança / Adolescente">Ministério da Criança / Adolescente</option>
+              <option value="Escola Sabatina / Ministério Pessoal">Escola Sabatina / Ministério Pessoal</option>
+              <option value="Saúde / Mordomia Cristã">Saúde / Mordomia Cristã</option>
+              <option value="Institucional / Administração">Institucional / Administração</option>
+            </select>
+          </div>
+          <div>
+            <label>Igreja / Distrito / Município</label>
+            <input type="text" id="localDistrito" />
+          </div>
+          <div>
+            <label>Status</label>
+            <select id="status">
+              <option value="Sugestão">Sugestão</option>
+              <option value="Em Produção">Em Produção</option>
+              <option value="Em Aprovação">Em Aprovação</option>
+              <option value="Publicado">Publicado</option>
+            </select>
+          </div>
+          <div>
+            <label>Canal / Formato</label>
+            <select id="formato">
+              <option value="Portal Adventista (Notícias)">Portal Adventista (Notícias)</option>
+              <option value="Instagram / Reels ANPa">Instagram / Reels ANPa</option>
+              <option value="TV Novo Tempo / Revista NT">TV Novo Tempo / Revista NT</option>
+              <option value="Rádio Novo Tempo">Rádio Novo Tempo</option>
+              <option value="Imprensa Externa / Release">Imprensa Externa / Release</option>
+            </select>
+          </div>
+          <div>
+            <label>Data Prevista</label>
+            <input type="date" id="dataPrevista" />
+          </div>
+          <div>
+            <label>Autorização de Imagem</label>
+            <select id="autorizacao">
+              <option value="Pendente">Pendente</option>
+              <option value="Assinada">Assinada</option>
+              <option value="Não se aplica">Não se aplica</option>
+            </select>
+          </div>
+          <div class="full">
+            <label>Líder / Contato / Entrevistado</label>
+            <input type="text" id="personagem" />
+          </div>
+          <div class="full">
+            <label>Briefing / Detalhes</label>
+            <textarea id="descricao" rows="4"></textarea>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-danger" id="btnExcluir" onclick="excluir()">Excluir</button>
+          <div style="display:flex;gap:0.5rem;">
+            <button type="button" class="btn btn-secondary" onclick="fecharModal()">Cancelar</button>
+            <button type="submit" class="btn btn-primary">Salvar Alterações</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    const CREDENCIAIS_DEMO = {
+      email: 'comunicacao@anpa.org.br',
+      senha: 'anpa2026'
+    };
+
+    const STORAGE_KEY = 'anpa_admin_demo_v1';
+
+    const pautasExemplo = [
+      {
+        id: '101',
+        titulo: 'Feira de Saúde atende mais de 300 moradores no distrito de Marituba',
+        departamento: 'Saúde / Mordomia Cristã',
+        localDistrito: 'IASD Central de Marituba',
+        status: 'Sugestão',
+        formato: 'Portal Adventista (Notícias)',
+        dataPrevista: '2026-12-15',
+        autorizacao: 'Assinada',
+        personagem: 'Pr. Carlos Mendes / Dir. Comunicação Lucas ((91) 98888-7777)',
+        origem: 'Líder Local',
+        descricao: 'Atendimentos gratuitos de aferição de pressão, glicemia, orientação nutricional e massoterapia realizados pela equipe local.'
+      },
+      {
+        id: '102',
+        titulo: 'Mutirão de Natal mobiliza jovens e desbravadores na entrega de cestas básicas',
+        departamento: 'ADRA / Ação Solidária (ASA)',
+        localDistrito: 'Castanhal - PA',
+        status: 'Em Produção',
+        formato: 'Instagram / Reels ANPa',
+        dataPrevista: '2026-12-13',
+        autorizacao: 'Assinada',
+        personagem: 'Coordenação ASA Castanhal',
+        origem: 'Líder Local',
+        descricao: 'Arrecadação de mais de 2 toneladas de alimentos não perecíveis distribuídos às famílias cadastradas.'
+      }
+    ];
+
+    let pautas = JSON.parse(localStorage.getItem(STORAGE_KEY)) || pautasExemplo;
+    let dragId = null;
+
+    function salvarLocal() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(pautas));
+    }
+
+    if (sessionStorage.getItem('anpa_logado') === 'true') {
+      mostrarPainel();
+    }
+
+    document.getElementById('loginForm').addEventListener('submit', function(e) {
+      e.preventDefault();
+      const email = document.getElementById('loginEmail').value.trim();
+      const senha = document.getElementById('loginSenha').value.trim();
+
+      if (email === CREDENCIAIS_DEMO.email && senha === CREDENCIAIS_DEMO.senha) {
+        sessionStorage.setItem('anpa_logado', 'true');
+        mostrarPainel();
+      } else {
+        alert('E-mail ou senha incorretos. Use comunicacao@anpa.org.br e anpa2026.');
+      }
+    });
+
+    function mostrarPainel() {
+      document.getElementById('loginScreen').style.display = 'none';
+      document.getElementById('appScreen').style.display = 'block';
+      renderizar();
+    }
+
+    function sair() {
+      sessionStorage.removeItem('anpa_logado');
+      document.getElementById('appScreen').style.display = 'none';
+      document.getElementById('loginScreen').style.display = 'flex';
+    }
+
+    function renderizar() {
+      const cols = ['Sugestão', 'Em Produção', 'Em Aprovação', 'Publicado'];
+      const txt = document.getElementById('filtroTexto').value.toLowerCase();
+      const dep = document.getElementById('filtroDepto').value;
+
+      cols.forEach(status => {
+        const el = document.getElementById(`col-${status}`);
+        el.innerHTML = '';
+
+        const lista = pautas.filter(p => {
+          const okStatus = p.status === status;
+          const okDep = !dep || p.departamento === dep;
+          const okTxt = !txt || [p.titulo, p.localDistrito, p.personagem, p.descricao].some(v => (v || '').toLowerCase().includes(txt));
+          return okStatus && okDep && okTxt;
+        });
+
+        document.getElementById(`cnt-${status}`).textContent = lista.length;
+
+        lista.forEach(p => {
+          const card = document.createElement('div');
+          card.className = 'pauta-card';
+          card.draggable = true;
+          card.ondragstart = () => { dragId = p.id; };
+
+          card.innerHTML = `
+            <div class="card-top">
+              <span class="badge-depto">${p.departamento || ''}</span>
+              ${p.origem === 'Líder Local' ? '<span class="badge-origem">Igreja Local</span>' : ''}
+            </div>
+            <div class="card-title">${p.titulo}</div>
+            <div class="card-desc">${p.descricao || ''}</div>
+            <div class="card-meta">
+              <div><strong>Local:</strong> ${p.localDistrito || '-'}</div>
+              <div><strong>Contato:</strong> ${p.personagem || '-'}</div>
+              <div><strong>Data:</strong> ${p.dataPrevista || '-'} • <strong>Img:</strong> ${p.autorizacao || '-'}</div>
+            </div>
+            <div class="card-actions">
+              <button class="icon-btn" onclick="editar('${p.id}')">Abrir / Editar</button>
+            </div>
+          `;
+          el.appendChild(card);
+        });
+      });
+      lucide.createIcons();
+    }
+
+    function soltar(e, novoStatus) {
+      e.preventDefault();
+      if (!dragId) return;
+      const item = pautas.find(p => p.id === dragId);
+      if (item) {
+        item.status = novoStatus;
+        salvarLocal();
+        renderizar();
+      }
+      dragId = null;
+    }
+
+    function abrirModal() {
+      document.getElementById('formAdmin').reset();
+      document.getElementById('pautaId').value = '';
+      document.getElementById('btnExcluir').style.display = 'none';
+      document.getElementById('modalPauta').classList.add('active');
+    }
+
+    function fecharModal() {
+      document.getElementById('modalPauta').classList.remove('active');
+    }
+
+    function editar(id) {
+      const p = pautas.find(x => x.id === id);
+      if (!p) return;
+      document.getElementById('pautaId').value = p.id;
+      document.getElementById('titulo').value = p.titulo || '';
+      document.getElementById('departamento').value = p.departamento || 'Evangelismo e Missão Global';
+      document.getElementById('localDistrito').value = p.localDistrito || '';
+      document.getElementById('status').value = p.status || 'Sugestão';
+      document.getElementById('formato').value = p.formato || 'Portal Adventista (Notícias)';
+      document.getElementById('dataPrevista').value = p.dataPrevista || '';
+      document.getElementById('autorizacao').value = p.autorizacao || 'Pendente';
+      document.getElementById('personagem').value = p.personagem || '';
+      document.getElementById('descricao').value = p.descricao || '';
+      document.getElementById('btnExcluir').style.display = 'inline-block';
+      document.getElementById('modalPauta').classList.add('active');
+    }
+
+    document.getElementById('formAdmin').addEventListener('submit', function(e) {
+      e.preventDefault();
+      const id = document.getElementById('pautaId').value;
+      const dados = {
+        id: id || Date.now().toString(),
+        titulo: document.getElementById('titulo').value.trim(),
+        departamento: document.getElementById('departamento').value,
+        localDistrito: document.getElementById('localDistrito').value.trim(),
+        status: document.getElementById('status').value,
+        formato: document.getElementById('formato').value,
+        dataPrevista: document.getElementById('dataPrevista').value,
+        autorizacao: document.getElementById('autorizacao').value,
+        personagem: document.getElementById('personagem').value.trim(),
+        descricao: document.getElementById('descricao').value.trim(),
+        origem: 'Comunicação ANPa'
+      };
+
+      if (id) {
+        const idx = pautas.findIndex(x => x.id === id);
+        if (idx !== -1) {
+          dados.origem = pautas[idx].origem;
+          pautas[idx] = dados;
+        }
+      } else {
+        pautas.unshift(dados);
+      }
+
+      salvarLocal();
+      fecharModal();
+      renderizar();
+    });
+
+    function excluir() {
+      const id = document.getElementById('pautaId').value;
+      if (id && confirm('Excluir esta pauta permanentemente?')) {
+        pautas = pautas.filter(x => x.id !== id);
+        salvarLocal();
+        fecharModal();
+        renderizar();
+      }
+    }
+
+    function exportarExcel() {
+      const linhas = pautas.map(p => ({
+        'Título': p.titulo,
+        'Departamento': p.departamento,
+        'Igreja / Distrito': p.localDistrito,
+        'Status': p.status,
+        'Canal': p.formato,
+        'Data Prevista': p.dataPrevista,
+        'Líder / Contato': p.personagem,
+        'Termo de Imagem': p.autorizacao,
+        'Origem': p.origem || 'Interna',
+        'Detalhes': p.descricao
+      }));
+      const ws = XLSX.utils.json_to_sheet(linhas);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Pautas ANPa');
+      XLSX.writeFile(wb, `Banco_de_Pautas_ANPa_${new Date().toISOString().slice(0,10)}.xlsx`);
+    }
+
+    lucide.createIcons();
+  </script>
+</body>
+</html>
