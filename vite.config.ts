@@ -5,10 +5,28 @@ import path from 'path';
 import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
+  const rawHost =
+    process.env.VITE_SITE_URL ||
+    process.env.APP_URL ||
+    process.env.VERCEL_PROJECT_PRODUCTION_URL ||
+    process.env.VERCEL_URL ||
+    '';
+  const siteOrigin = rawHost
+    ? rawHost.startsWith('http')
+      ? rawHost.replace(/\/+$/, '')
+      : `https://${rawHost.replace(/\/+$/, '')}`
+    : '';
+
   return {
     plugins: [
       react(),
       tailwindcss(),
+      {
+        name: 'resolve-social-meta-urls',
+        transformIndexHtml(html: string) {
+          return html.replaceAll('__SITE_ORIGIN__', siteOrigin);
+        },
+      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.
