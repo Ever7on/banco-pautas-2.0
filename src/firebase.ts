@@ -1,9 +1,14 @@
 import { initializeApp } from 'firebase/app';
 import {
+  createUserWithEmailAndPassword,
   getAuth,
   GoogleAuthProvider,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
+  updateProfile,
   type User,
 } from 'firebase/auth';
 import {
@@ -27,8 +32,75 @@ export async function signInWithGoogle(): Promise<User> {
   return result.user;
 }
 
+export async function signInWithEmail(
+  email: string,
+  password: string,
+): Promise<User> {
+  const result = await signInWithEmailAndPassword(auth, email.trim(), password);
+  return result.user;
+}
+
+export async function registerWithEmail(
+  name: string,
+  email: string,
+  password: string,
+): Promise<User> {
+  const result = await createUserWithEmailAndPassword(
+    auth,
+    email.trim(),
+    password,
+  );
+  const cleanName = name.trim();
+  if (cleanName) {
+    await updateProfile(result.user, { displayName: cleanName });
+  }
+  await sendEmailVerification(result.user);
+  return result.user;
+}
+
+export async function resendVerificationEmail(user: User): Promise<void> {
+  await sendEmailVerification(user);
+}
+
+export async function resetPasswordByEmail(email: string): Promise<void> {
+  await sendPasswordResetEmail(auth, email.trim());
+}
+
 export async function signOutUser(): Promise<void> {
   await signOut(auth);
+}
+
+export function getAuthErrorMessage(err: unknown): string {
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code: unknown }).code)
+      : '';
+
+  const host =
+    typeof window !== 'undefined' ? window.location.hostname : 'este domínio';
+
+  switch (code) {
+    case 'auth/unauthorized-domain':
+      return `O domínio "${host}" ainda não está autorizado no Firebase. Adicione-o em Firebase Console → Authentication → Settings → Authorized domains.`;
+    case 'auth/popup-blocked':
+      return 'O navegador bloqueou a janela de login do Google. Permita pop-ups ou use a opção de entrar com e-mail e senha.';
+    case 'auth/operation-not-allowed':
+      return 'O login por e-mail e senha ainda não foi ativado no Firebase Console (Authentication → Sign-in method → Email/Password).';
+    case 'auth/email-already-in-use':
+      return 'Este e-mail já está cadastrado. Use a aba "Entrar" ou clique em "Esqueci minha senha".';
+    case 'auth/invalid-email':
+      return 'Informe um endereço de e-mail válido.';
+    case 'auth/weak-password':
+      return 'A senha deve ter pelo menos 6 caracteres.';
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+    case 'auth/user-not-found':
+      return 'E-mail ou senha incorretos. Confira os dados ou crie uma conta.';
+    case 'auth/too-many-requests':
+      return 'Muitas tentativas seguidas. Aguarde alguns minutos antes de tentar novamente.';
+    default:
+      return `Não foi possível concluir a autenticação${code ? ` (${code})` : ''}. Tente novamente.`;
+  }
 }
 
 export enum OperationType {

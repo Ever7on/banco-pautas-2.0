@@ -17,15 +17,17 @@ import { StatusIndicator } from './StatusIndicator';
 
 interface MyPautasSectionProps {
   user: User | null;
+  emailVerified: boolean;
   authReady: boolean;
   authBusy: boolean;
-  onSignIn: () => Promise<void>;
+  onSignIn: () => void;
   onEditPauta: (pauta: PautaRecord) => void;
   onGoToNewForm: () => void;
 }
 
 export function MyPautasSection({
   user,
+  emailVerified,
   authReady,
   authBusy,
   onSignIn,
@@ -42,7 +44,7 @@ export function MyPautasSection({
 
   useEffect(() => {
     if (!authReady) return;
-    if (!uid) {
+    if (!uid || !emailVerified) {
       setPautas([]);
       setLoading(false);
       return;
@@ -78,7 +80,7 @@ export function MyPautasSection({
     );
 
     return unsubscribe;
-  }, [authReady, uid]);
+  }, [authReady, uid, emailVerified]);
 
   async function handleDelete(pautaId: string) {
     setActionError(null);
@@ -105,17 +107,30 @@ export function MyPautasSection({
           Acompanhe as Pautas da Sua Igreja
         </h2>
         <p className="text-sm text-slate-600 max-w-md mx-auto mb-6">
-          Entre com sua conta Google para visualizar todas as sugestões enviadas por você e conferir o andamento editorial junto à Comunicação ANPa.
+          Entre com sua conta Google ou e-mail para visualizar todas as sugestões enviadas por você e conferir o andamento editorial junto à Comunicação ANPa.
         </p>
         <button
           type="button"
-          onClick={() => void onSignIn()}
+          onClick={onSignIn}
           disabled={authBusy}
           className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#003366] hover:bg-[#00264d] text-white text-sm font-semibold transition-colors cursor-pointer disabled:opacity-60"
         >
           <LogIn className="w-4 h-4 shrink-0" aria-hidden="true" />
-          <span>Entrar com Google</span>
+          <span>Entrar ou criar conta</span>
         </button>
+      </section>
+    );
+  }
+
+  if (!emailVerified) {
+    return (
+      <section className="bg-white rounded-xl p-8 sm:p-10 border border-slate-200 text-center">
+        <h2 className="font-display text-xl font-bold text-[#003366] mb-2">
+          Aguardando confirmação do e-mail
+        </h2>
+        <p className="text-sm text-slate-600 max-w-md mx-auto">
+          Confirme seu endereço <strong>{user.email}</strong> no aviso acima para visualizar e gerenciar suas pautas enviadas.
+        </p>
       </section>
     );
   }

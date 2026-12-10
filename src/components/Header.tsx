@@ -14,7 +14,7 @@ interface HeaderProps {
   onJumpToForm: () => void;
   onOpenAdmin: () => void;
   onBackToPortal: () => void;
-  onSignIn: () => Promise<void>;
+  onSignIn: () => void;
   onSignOut: () => Promise<void>;
   authBusy: boolean;
 }
@@ -144,12 +144,12 @@ export function Header({
           ) : (
             <button
               type="button"
-              onClick={() => void onSignIn()}
+              onClick={onSignIn}
               disabled={authBusy}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#c69214] hover:bg-[#b08010] text-xs font-bold text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
             >
               <LogIn className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span>Entrar com Google</span>
+              <span>Entrar</span>
             </button>
           )}
         </div>

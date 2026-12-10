@@ -30,7 +30,8 @@ import { formatDateBR, formatWhatsApp } from '../utils/formatters';
 
 interface PautaFormProps {
   user: User | null;
-  onSignIn: () => Promise<void>;
+  emailVerified: boolean;
+  onSignIn: () => void;
   authBusy: boolean;
   editingPauta: PautaRecord | null;
   onCancelEdit: () => void;
@@ -51,6 +52,7 @@ const INITIAL_VALUES: PautaFormValues = {
 
 export function PautaForm({
   user,
+  emailVerified,
   onSignIn,
   authBusy,
   editingPauta,
@@ -171,14 +173,14 @@ export function PautaForm({
 
     if (!user) {
       setErrorMsg(
-        'Entre com sua conta Google antes de enviar para vincular e acompanhar a sua pauta com segurança.',
+        'Entre com seu e-mail ou conta Google antes de enviar para vincular e acompanhar a sua pauta com segurança.',
       );
       return;
     }
 
-    if (!user.email || !user.emailVerified) {
+    if (!user.email || !emailVerified) {
       setErrorMsg(
-        'Sua conta Google precisa estar com o e-mail verificado para enviar sugestões.',
+        'Confirme seu endereço de e-mail pelo link enviado para sua caixa de entrada antes de enviar a pauta.',
       );
       return;
     }
@@ -268,7 +270,7 @@ export function PautaForm({
     } catch (err) {
       const msg =
         err instanceof Error && err.message.includes('Missing or insufficient permissions')
-          ? 'Permissão negada ao gravar no Firestore. Verifique se você está conectado com uma conta Google verificada.'
+          ? 'Permissão negada ao gravar no Firestore. Verifique se você está conectado com um e-mail confirmado.'
           : 'Não foi possível enviar no momento. Tente novamente em instantes.';
       setErrorMsg(msg);
     } finally {
@@ -367,17 +369,17 @@ export function PautaForm({
                   Identificação do Líder de Comunicação
                 </p>
                 <p className="text-xs text-slate-600 mt-0.5">
-                  Entre com sua conta Google para enviar sugestões com segurança e acompanhar o status editorial.
+                  Entre com sua conta Google ou qualquer e-mail (Outlook, Yahoo, institucional) para enviar e acompanhar suas pautas.
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => void onSignIn()}
+                onClick={onSignIn}
                 disabled={authBusy}
                 className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#003366] hover:bg-[#00264d] text-white text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
               >
                 <LogIn className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span>Entrar com Google</span>
+                <span>Entrar ou criar conta</span>
               </button>
             </div>
           )}

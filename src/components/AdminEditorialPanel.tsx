@@ -407,7 +407,7 @@ export function AdminEditorialPanel({
             Acesso exclusivo · Comunicação ANPa
           </p>
           <p className="text-sm text-slate-600 leading-relaxed mb-6">
-            Área restrita à administração editorial. Faça login com sua conta Google autorizada para gerenciar as pautas recebidas.
+            Área restrita à administração editorial. Faça login com a conta autorizada (Google ou e-mail) para gerenciar as pautas recebidas.
           </p>
           <button
             type="button"
@@ -416,7 +416,7 @@ export function AdminEditorialPanel({
             className="w-full inline-flex items-center justify-center gap-2.5 py-3 px-5 rounded-lg bg-[#007a87] hover:bg-[#005f69] text-white text-sm font-bold transition-colors cursor-pointer disabled:opacity-60"
           >
             <LogIn className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>Entrar com Google</span>
+            <span>Entrar no Painel</span>
           </button>
           <button
             type="button"
@@ -451,7 +451,7 @@ export function AdminEditorialPanel({
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#003366] hover:bg-[#00264d] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer disabled:opacity-60"
             >
               <LogIn className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>Trocar conta Google</span>
+              <span>Trocar conta</span>
             </button>
             <button
               type="button"

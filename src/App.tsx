@@ -3,7 +3,6 @@ import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
   auth,
   BOOTSTRAPPED_ADMIN_EMAIL,
-  signInWithGoogle,
   signOutUser,
 } from './firebase';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -13,6 +12,8 @@ import { EditorialTips } from './components/EditorialTips';
 import { PautaForm } from './components/PautaForm';
 import { MyPautasSection } from './components/MyPautasSection';
 import { AdminEditorialPanel } from './components/AdminEditorialPanel';
+import { AuthModal } from './components/AuthModal';
+import { EmailVerificationBanner } from './components/EmailVerificationBanner';
 import type { PautaRecord } from './types/pauta';
 
 function detectAdminRoute(): boolean {
@@ -31,10 +32,11 @@ function detectAdminRoute(): boolean {
 
 function PortalContent() {
   const [user, setUser] = useState<User | null>(null);
+  const [emailVerified, setEmailVerified] = useState(false);
   const [authReady, setAuthReady] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
-  const [authError, setAuthError] = useState<string | null>(null);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
 
   const [isAdminView, setIsAdminView] = useState<boolean>(() => detectAdminRoute());
   const [activeTab, setActiveTab] = useState<PortalTab>('portal');
@@ -55,17 +57,37 @@ function PortalContent() {
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
+      const verified = Boolean(nextUser?.emailVerified);
       setUser(nextUser);
-      const ownerMatch = Boolean(
-        nextUser &&
-          nextUser.emailVerified &&
-          nextUser.email === BOOTSTRAPPED_ADMIN_EMAIL,
+      setEmailVerified(verified);
+      setIsAdmin(
+        Boolean(
+          nextUser &&
+            verified &&
+            nextUser.email === BOOTSTRAPPED_ADMIN_EMAIL,
+        ),
       );
-      setIsAdmin(ownerMatch);
       setAuthReady(true);
     });
     return unsubscribe;
   }, []);
+
+  async function handleRefreshUser(): Promise<boolean> {
+    if (!auth.currentUser) return false;
+    await auth.currentUser.reload();
+    const refreshed = auth.currentUser;
+    const verified = Boolean(refreshed?.emailVerified);
+    setUser(refreshed);
+    setEmailVerified(verified);
+    setIsAdmin(
+      Boolean(
+        refreshed &&
+          verified &&
+          refreshed.email === BOOTSTRAPPED_ADMIN_EMAIL,
+      ),
+    );
+    return verified;
+  }
 
   function navigateToAdmin() {
     window.history.pushState(null, '', '/admin');
@@ -82,24 +104,8 @@ function PortalContent() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
-  async function handleSignIn() {
-    setAuthError(null);
-    setAuthBusy(true);
-    try {
-      await signInWithGoogle();
-    } catch (err) {
-      const code =
-        typeof err === 'object' && err !== null && 'code' in err
-          ? String((err as { code: unknown }).code)
-          : '';
-      if (code !== 'auth/popup-closed-by-user') {
-        setAuthError(
-          'Não foi possível concluir o login com o Google. Permita pop-ups para este site e tente novamente.',
-        );
-      }
-    } finally {
-      setAuthBusy(false);
-    }
+  function openAuthModal() {
+    setAuthModalOpen(true);
   }
 
   async function handleSignOut() {
@@ -138,20 +144,19 @@ function PortalContent() {
         onJumpToForm={handleJumpToForm}
         onOpenAdmin={navigateToAdmin}
         onBackToPortal={() => navigateToPortal('portal')}
-        onSignIn={handleSignIn}
+        onSignIn={openAuthModal}
         onSignOut={handleSignOut}
         authBusy={authBusy}
       />
 
       {isAdminView ? (
         <main className="max-w-[1440px] w-full mx-auto px-4 sm:px-6 pt-6 pb-16 flex-1">
-          {authError && (
-            <div
-              role="alert"
-              className="mb-4 p-3.5 rounded-lg bg-red-50 border border-red-200 text-sm text-red-900"
-            >
-              {authError}
-            </div>
+          {user && !emailVerified && (
+            <EmailVerificationBanner
+              user={user}
+              emailVerified={emailVerified}
+              onVerified={handleRefreshUser}
+            />
           )}
 
           <AdminEditorialPanel
@@ -159,7 +164,7 @@ function PortalContent() {
             authReady={authReady}
             authBusy={authBusy}
             isAdmin={isAdmin}
-            onSignIn={handleSignIn}
+            onSignIn={async () => openAuthModal()}
             onGoToPortal={() => navigateToPortal('portal')}
           />
         </main>
@@ -168,13 +173,12 @@ function PortalContent() {
           <HeroSection onJumpToForm={handleJumpToForm} />
 
           <main className="max-w-5xl w-full mx-auto px-4 sm:px-6 -mt-10 sm:-mt-12 pb-16 flex-1 relative z-10">
-            {authError && (
-              <div
-                role="alert"
-                className="mb-4 p-3.5 rounded-lg bg-red-50 border border-red-200 text-sm text-red-900"
-              >
-                {authError}
-              </div>
+            {user && !emailVerified && (
+              <EmailVerificationBanner
+                user={user}
+                emailVerified={emailVerified}
+                onVerified={handleRefreshUser}
+              />
             )}
 
             {/* Navegação exclusiva do Portal dos Líderes */}
@@ -216,7 +220,8 @@ function PortalContent() {
                 <EditorialTips />
                 <PautaForm
                   user={user}
-                  onSignIn={handleSignIn}
+                  emailVerified={emailVerified}
+                  onSignIn={openAuthModal}
                   authBusy={authBusy}
                   editingPauta={editingPauta}
                   onCancelEdit={() => setEditingPauta(null)}
@@ -229,9 +234,10 @@ function PortalContent() {
             {activeTab === 'minhas-pautas' && (
               <MyPautasSection
                 user={user}
+                emailVerified={emailVerified}
                 authReady={authReady}
                 authBusy={authBusy}
-                onSignIn={handleSignIn}
+                onSignIn={openAuthModal}
                 onEditPauta={handleEditPauta}
                 onGoToNewForm={handleJumpToForm}
               />
@@ -239,6 +245,11 @@ function PortalContent() {
           </main>
         </>
       )}
+
+      <AuthModal
+        open={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+      />
 
       <footer className="bg-white border-t border-slate-200 py-6 px-4 text-center text-xs text-slate-500">
         Departamento de Comunicação · Associação Norte do Pará — Igreja Adventista do Sétimo Dia
