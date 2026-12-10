@@ -52,8 +52,27 @@ export const PAUTA_CONSTRAINTS = {
   liderContato: { minLength: 3, maxLength: 25 },
   personagem: { minLength: 3, maxLength: 140 },
   descricao: { minLength: 10, maxLength: 4000 },
+  horarioEvento: { maxLength: 40 },
+  enderecoEvento: { maxLength: 200 },
+  publicoEstimado: { maxLength: 100 },
+  convidadosEntrevistados: { maxLength: 240 },
+  linkMaterial: { maxLength: 400, pattern: /^https?:\/\/.+$/ },
+  informacoesAdicionais: { maxLength: 1500 },
+  fotosCount: { min: 0, max: 5 },
   responsavel: { minLength: 2, maxLength: 100 },
   notasEditoriais: { maxLength: 1000 },
+} as const;
+
+export const FOTO_CONSTRAINTS = {
+  maxPhotos: 5,
+  nomeArquivo: { minLength: 1, maxLength: 140 },
+  dataUrl: {
+    minLength: 30,
+    maxLength: 500000,
+    pattern: /^data:image\/(jpeg|webp);base64,[A-Za-z0-9+/=]+$/,
+  },
+  legenda: { maxLength: 220 },
+  credito: { maxLength: 120 },
 } as const;
 
 export interface PautaRecord {
@@ -67,6 +86,13 @@ export interface PautaRecord {
   liderContato: string;
   personagem: string;
   descricao: string;
+  horarioEvento?: string;
+  enderecoEvento?: string;
+  publicoEstimado?: string;
+  convidadosEntrevistados?: string;
+  linkMaterial?: string;
+  informacoesAdicionais?: string;
+  fotosCount?: number;
   status: PautaStatus;
   prioridade: PautaPrioridade;
   formato: PautaFormato;
@@ -88,4 +114,32 @@ export interface PautaFormValues {
   liderNome: string;
   liderContato: string;
   descricao: string;
+  horarioEvento: string;
+  enderecoEvento: string;
+  publicoEstimado: string;
+  convidadosEntrevistados: string;
+  linkMaterial: string;
+  informacoesAdicionais: string;
+}
+
+export interface PautaFotoRecord {
+  id: string;
+  pautaId: string;
+  autorUid: string;
+  nomeArquivo: string;
+  dataUrl: string;
+  legenda?: string;
+  credito?: string;
+  ordem: number;
+  criadoEm?: Timestamp | null;
+  atualizadoEm?: Timestamp | null;
+}
+
+export interface PhotoDraftItem {
+  localId: string;
+  existingDocId?: string;
+  nomeArquivo: string;
+  dataUrl: string;
+  legenda: string;
+  credito: string;
 }

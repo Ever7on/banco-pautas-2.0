@@ -70,6 +70,41 @@
           "minLength": 10,
           "maxLength": 4000
         },
+        "horarioEvento": {
+          "type": "string",
+          "description": "Horário de início e término do evento ou programação.",
+          "maxLength": 40
+        },
+        "enderecoEvento": {
+          "type": "string",
+          "description": "Endereço completo ou ponto de referência do evento.",
+          "maxLength": 200
+        },
+        "publicoEstimado": {
+          "type": "string",
+          "description": "Estimativa de participantes ou beneficiados pela ação.",
+          "maxLength": 100
+        },
+        "convidadosEntrevistados": {
+          "type": "string",
+          "description": "Nomes de convidados, pastores, líderes ou entrevistados sugeridos.",
+          "maxLength": 240
+        },
+        "linkMaterial": {
+          "type": "string",
+          "description": "Link externo opcional (Drive de fotos/vídeos, página ou inscrição).",
+          "maxLength": 400,
+          "pattern": "^(https?:\\/\\/.+)?$"
+        },
+        "informacoesAdicionais": {
+          "type": "string",
+          "description": "Outras observações relevantes sobre o evento, logística ou contexto.",
+          "maxLength": 1500
+        },
+        "fotosCount": {
+          "type": "integer",
+          "description": "Quantidade de fotos anexadas na subcoleção fotos (0 a 5)."
+        },
         "status": {
           "type": "string",
           "description": "Coluna editorial do Kanban ANPa.",
@@ -152,6 +187,64 @@
         "criadoEm"
       ]
     },
+    "PautaFoto": {
+      "title": "Foto Anexada à Pauta",
+      "description": "Fotografia comprimida enviada pelo líder local ou equipe ANPa para composição da matéria.",
+      "type": "object",
+      "properties": {
+        "pautaId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "autorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "nomeArquivo": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "dataUrl": {
+          "type": "string",
+          "description": "Imagem comprimida em JPEG ou WebP em Data URL.",
+          "minLength": 30,
+          "maxLength": 500000,
+          "pattern": "^data:image\\/(jpeg|webp);base64,[A-Za-z0-9+/=]+$"
+        },
+        "legenda": {
+          "type": "string",
+          "maxLength": 220
+        },
+        "credito": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "ordem": {
+          "type": "integer"
+        },
+        "criadoEm": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "atualizadoEm": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "pautaId",
+        "autorUid",
+        "nomeArquivo",
+        "dataUrl",
+        "ordem",
+        "criadoEm"
+      ]
+    },
     "AdminUser": {
       "title": "Administrador Editorial ANPa",
       "description": "Registro de membro autorizado da equipe editorial de Comunicação ANPa.",
@@ -180,6 +273,10 @@
     "/pautas_anpa/{pautaId}": {
       "schema": { "$ref": "#/entities/PautaSuggestion" },
       "description": "Pautas e sugestões enviadas pelos líderes locais e gerenciadas no painel Kanban da Comunicação ANPa."
+    },
+    "/pautas_anpa/{pautaId}/fotos/{fotoId}": {
+      "schema": { "$ref": "#/entities/PautaFoto" },
+      "description": "Fotos enviadas para composição da matéria de cada pauta."
     },
     "/admins/{userId}": {
       "schema": { "$ref": "#/entities/AdminUser" },

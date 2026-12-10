@@ -43,7 +43,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
               Algo interrompeu esta operação
             </h2>
             <p className="text-sm text-slate-600 mb-6 leading-relaxed">
-              Não foi possível concluir a ação solicitada. Tente recarregar a seção ou entrar novamente com sua conta Google.
+              Não foi possível concluir a ação solicitada. Tente recarregar a seção ou entrar novamente com sua conta.
             </p>
             <button
               type="button"

@@ -17,7 +17,7 @@ const ORIENTACOES = [
     numero: '03.',
     titulo: 'Fotos e Vídeos Locais',
     texto:
-      'Informe se a equipe de comunicação da sua igreja já possui registros em boa qualidade (horizontal para portal e vertical para Reels).',
+      'Anexe até 5 fotos nítidas direto no formulário (horizontal para portal e vertical para Reels) ou informe o link de pastas maiores.',
     destaque: false,
   },
 ];

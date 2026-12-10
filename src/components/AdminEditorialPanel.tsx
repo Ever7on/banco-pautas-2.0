@@ -14,8 +14,11 @@ import {
 } from 'firebase/firestore';
 import {
   AlertCircle,
+  Download,
+  ExternalLink,
   FileSpreadsheet,
   LogIn,
+  Maximize2,
   Pencil,
   PlusCircle,
   Search,
@@ -25,6 +28,7 @@ import {
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { BrandMark } from './BrandMark';
+import { PhotoUploadField } from './PhotoUploadField';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import {
   AUTORIZACOES,
@@ -35,11 +39,14 @@ import {
   type AutorizacaoImagem,
   type Departamento,
   type PautaFormato,
+  type PautaFotoRecord,
   type PautaPrioridade,
   type PautaRecord,
   type PautaStatus,
+  type PhotoDraftItem,
 } from '../types/pauta';
 import { formatDateBR } from '../utils/formatters';
+import { fetchPautaPhotos, syncPautaPhotos } from '../utils/pautaPhotos';
 
 interface AdminEditorialPanelProps {
   user: User | null;
@@ -70,6 +77,12 @@ interface ModalFormState {
   personagem: string;
   responsavel: string;
   descricao: string;
+  horarioEvento: string;
+  enderecoEvento: string;
+  publicoEstimado: string;
+  convidadosEntrevistados: string;
+  linkMaterial: string;
+  informacoesAdicionais: string;
   notasEditoriais: string;
 }
 
@@ -86,6 +99,12 @@ const EMPTY_MODAL_FORM: ModalFormState = {
   personagem: '',
   responsavel: 'A definir',
   descricao: '',
+  horarioEvento: '',
+  enderecoEvento: '',
+  publicoEstimado: '',
+  convidadosEntrevistados: '',
+  linkMaterial: '',
+  informacoesAdicionais: '',
   notasEditoriais: '',
 };
 
@@ -108,6 +127,13 @@ export function AdminEditorialPanel({
 
   const [modalOpen, setModalOpen] = useState(false);
   const [modalForm, setModalForm] = useState<ModalFormState>(EMPTY_MODAL_FORM);
+  const [modalPhotos, setModalPhotos] = useState<PhotoDraftItem[]>([]);
+  const [existingModalPhotos, setExistingModalPhotos] = useState<PautaFotoRecord[]>(
+    [],
+  );
+  const [loadingModalPhotos, setLoadingModalPhotos] = useState(false);
+  const [previewPhoto, setPreviewPhoto] = useState<PhotoDraftItem | null>(null);
+
   const [modalError, setModalError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -148,7 +174,8 @@ export function AdminEditorialPanel({
       if (depFilter && p.departamento !== depFilter) return false;
       if (origemFilter && p.origem !== origemFilter) return false;
       if (q) {
-        const hay = `${p.titulo} ${p.localDistrito} ${p.personagem} ${p.descricao}`.toLowerCase();
+        const hay =
+          `${p.titulo} ${p.localDistrito} ${p.personagem} ${p.descricao} ${p.enderecoEvento ?? ''} ${p.convidadosEntrevistados ?? ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -160,6 +187,10 @@ export function AdminEditorialPanel({
       ...EMPTY_MODAL_FORM,
       dataPrevista: new Date().toISOString().slice(0, 10),
     });
+    setModalPhotos([]);
+    setExistingModalPhotos([]);
+    setLoadingModalPhotos(false);
+    setPreviewPhoto(null);
     setModalError(null);
     setConfirmDelete(false);
     setModalOpen(true);
@@ -179,16 +210,52 @@ export function AdminEditorialPanel({
       personagem: pauta.personagem,
       responsavel: pauta.responsavel,
       descricao: pauta.descricao,
+      horarioEvento: pauta.horarioEvento ?? '',
+      enderecoEvento: pauta.enderecoEvento ?? '',
+      publicoEstimado: pauta.publicoEstimado ?? '',
+      convidadosEntrevistados: pauta.convidadosEntrevistados ?? '',
+      linkMaterial: pauta.linkMaterial ?? '',
+      informacoesAdicionais: pauta.informacoesAdicionais ?? '',
       notasEditoriais: pauta.notasEditoriais ?? '',
     });
+    setModalPhotos([]);
+    setExistingModalPhotos([]);
+    setPreviewPhoto(null);
     setModalError(null);
     setConfirmDelete(false);
     setModalOpen(true);
+
+    if ((pauta.fotosCount ?? 0) > 0) {
+      setLoadingModalPhotos(true);
+      fetchPautaPhotos(pauta.id)
+        .then((loaded) => {
+          setExistingModalPhotos(loaded);
+          setModalPhotos(
+            loaded.map((foto) => ({
+              localId: foto.id,
+              existingDocId: foto.id,
+              nomeArquivo: foto.nomeArquivo,
+              dataUrl: foto.dataUrl,
+              legenda: foto.legenda ?? '',
+              credito: foto.credito ?? '',
+            })),
+          );
+        })
+        .catch(() => {
+          setModalError('Não foi possível carregar as fotos anexadas.');
+        })
+        .finally(() => {
+          setLoadingModalPhotos(false);
+        });
+    } else {
+      setLoadingModalPhotos(false);
+    }
   }
 
   function closeModal() {
     if (saving) return;
     setModalOpen(false);
+    setPreviewPhoto(null);
     setConfirmDelete(false);
     setModalError(null);
   }
@@ -222,6 +289,11 @@ export function AdminEditorialPanel({
     e.preventDefault();
     setModalError(null);
 
+    if (!user || !user.email) {
+      setModalError('Conta autenticada sem e-mail válido.');
+      return;
+    }
+
     const titulo = modalForm.titulo.trim();
     const localDistrito = modalForm.localDistrito.trim();
     const personagem = modalForm.personagem.trim();
@@ -233,6 +305,25 @@ export function AdminEditorialPanel({
     const notasEditoriais = modalForm.notasEditoriais
       .trim()
       .slice(0, PAUTA_CONSTRAINTS.notasEditoriais.maxLength);
+
+    const horarioEvento = modalForm.horarioEvento
+      .trim()
+      .slice(0, PAUTA_CONSTRAINTS.horarioEvento.maxLength);
+    const enderecoEvento = modalForm.enderecoEvento
+      .trim()
+      .slice(0, PAUTA_CONSTRAINTS.enderecoEvento.maxLength);
+    const publicoEstimado = modalForm.publicoEstimado
+      .trim()
+      .slice(0, PAUTA_CONSTRAINTS.publicoEstimado.maxLength);
+    const convidadosEntrevistados = modalForm.convidadosEntrevistados
+      .trim()
+      .slice(0, PAUTA_CONSTRAINTS.convidadosEntrevistados.maxLength);
+    const linkMaterial = modalForm.linkMaterial
+      .trim()
+      .slice(0, PAUTA_CONSTRAINTS.linkMaterial.maxLength);
+    const informacoesAdicionais = modalForm.informacoesAdicionais
+      .trim()
+      .slice(0, PAUTA_CONSTRAINTS.informacoesAdicionais.maxLength);
 
     if (
       titulo.length < PAUTA_CONSTRAINTS.titulo.minLength ||
@@ -270,6 +361,13 @@ export function AdminEditorialPanel({
       );
       return;
     }
+    if (
+      linkMaterial !== '' &&
+      !PAUTA_CONSTRAINTS.linkMaterial.pattern.test(linkMaterial)
+    ) {
+      setModalError('O link de apoio deve começar com https:// ou http://.');
+      return;
+    }
 
     setSaving(true);
     try {
@@ -288,23 +386,33 @@ export function AdminEditorialPanel({
             personagem,
             responsavel,
             descricao,
+            horarioEvento,
+            enderecoEvento,
+            publicoEstimado,
+            convidadosEntrevistados,
+            linkMaterial,
+            informacoesAdicionais,
+            fotosCount: modalPhotos.length,
             notasEditoriais,
             atualizadoEm: serverTimestamp(),
           });
         } catch (err) {
           handleFirestoreError(err, OperationType.UPDATE, docPath);
         }
+
+        await syncPautaPhotos(
+          modalForm.id,
+          user.uid,
+          existingModalPhotos,
+          modalPhotos,
+        );
       } else {
-        if (!user || !user.email) {
-          setModalError('Conta autenticada sem e-mail válido.');
-          setSaving(false);
-          return;
-        }
         const colPath = 'pautas_anpa';
         const liderNome = personagem.slice(0, PAUTA_CONSTRAINTS.liderNome.maxLength);
         const liderContato = personagem.slice(0, PAUTA_CONSTRAINTS.liderContato.maxLength);
+        let newPautaId: string;
         try {
-          await addDoc(collection(db, colPath), {
+          const createdRef = await addDoc(collection(db, colPath), {
             titulo,
             departamento: modalForm.departamento,
             localDistrito,
@@ -318,17 +426,30 @@ export function AdminEditorialPanel({
             personagem,
             responsavel,
             descricao,
+            horarioEvento,
+            enderecoEvento,
+            publicoEstimado,
+            convidadosEntrevistados,
+            linkMaterial,
+            informacoesAdicionais,
+            fotosCount: modalPhotos.length,
             notasEditoriais,
             origem: 'Comunicação ANPa',
             autorUid: user.uid,
             autorEmail: user.email,
             criadoEm: serverTimestamp(),
           });
+          newPautaId = createdRef.id;
         } catch (err) {
           handleFirestoreError(err, OperationType.CREATE, colPath);
         }
+
+        if (modalPhotos.length > 0) {
+          await syncPautaPhotos(newPautaId, user.uid, [], modalPhotos);
+        }
       }
       setModalOpen(false);
+      setPreviewPhoto(null);
       setConfirmDelete(false);
     } catch {
       setModalError('Não foi possível salvar as alterações no Firestore.');
@@ -343,12 +464,23 @@ export function AdminEditorialPanel({
     setSaving(true);
     const docPath = `pautas_anpa/${modalForm.id}`;
     try {
+      const photos = await fetchPautaPhotos(modalForm.id);
+      for (const foto of photos) {
+        const fotoPath = `${docPath}/fotos/${foto.id}`;
+        try {
+          await deleteDoc(doc(db, 'pautas_anpa', modalForm.id, 'fotos', foto.id));
+        } catch (err) {
+          handleFirestoreError(err, OperationType.DELETE, fotoPath);
+        }
+      }
+
       try {
         await deleteDoc(doc(db, 'pautas_anpa', modalForm.id));
       } catch (err) {
         handleFirestoreError(err, OperationType.DELETE, docPath);
       }
       setModalOpen(false);
+      setPreviewPhoto(null);
       setConfirmDelete(false);
     } catch {
       setModalError('Não foi possível excluir esta pauta.');
@@ -366,11 +498,18 @@ export function AdminEditorialPanel({
       Prioridade: p.prioridade,
       Canal: p.formato,
       'Data Prevista': p.dataPrevista,
+      Horário: p.horarioEvento ?? '',
+      Endereço: p.enderecoEvento ?? '',
+      'Público Estimado': p.publicoEstimado ?? '',
       'Líder / Contato': p.personagem,
+      'Convidados / Entrevistados': p.convidadosEntrevistados ?? '',
       'Termo de Imagem': p.autorizacao,
       Responsável: p.responsavel,
       Origem: p.origem,
+      'Qtd. Fotos': p.fotosCount ?? 0,
+      'Link de Apoio': p.linkMaterial ?? '',
       Detalhes: p.descricao,
+      'Informações Complementares': p.informacoesAdicionais ?? '',
       'Retorno Editorial': p.notasEditoriais ?? '',
     }));
 
@@ -476,7 +615,7 @@ export function AdminEditorialPanel({
               Gestão de Pautas · Painel Editorial ANPa
             </h2>
             <p className="text-sm text-slate-600 mt-0.5">
-              Arraste os cartões entre as colunas ou clique em Abrir / Editar para atualizar canal, responsável e retorno editorial.
+              Arraste os cartões entre as colunas ou clique em Abrir / Editar para atualizar canal, fotos, dados do evento e retorno editorial.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
@@ -511,7 +650,7 @@ export function AdminEditorialPanel({
               type="search"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Buscar por título, igreja, distrito ou líder..."
+              placeholder="Buscar por título, igreja, endereço, entrevistado..."
               aria-label="Buscar pautas"
               className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:border-[#007a87]"
             />
@@ -597,75 +736,90 @@ export function AdminEditorialPanel({
                       Nenhuma pauta nesta coluna
                     </div>
                   ) : (
-                    colItems.map((pauta) => (
-                      <article
-                        key={pauta.id}
-                        draggable
-                        onDragStart={() => setDraggedId(pauta.id)}
-                        onDragEnd={() => {
-                          setDraggedId(null);
-                          setDragOverCol(null);
-                        }}
-                        className="bg-white rounded-lg p-4 border border-slate-200 cursor-grab active:cursor-grabbing hover:border-[#007a87]/60 transition-colors"
-                      >
-                        <p className="text-[11px] font-semibold text-[#007a87] mb-1.5 leading-snug">
-                          {pauta.departamento}
-                          <span aria-hidden="true"> · </span>
-                          <span
-                            className={
-                              pauta.origem === 'Líder Local'
-                                ? 'text-[#9e720a]'
-                                : 'text-slate-500'
-                            }
-                          >
-                            {pauta.origem === 'Líder Local'
-                              ? 'Igreja Local'
-                              : 'Comunicação ANPa'}
-                          </span>
-                        </p>
+                    colItems.map((pauta) => {
+                      const fotosCount = pauta.fotosCount ?? 0;
 
-                        <h4 className="font-display text-sm font-bold text-[#003366] leading-snug mb-1.5">
-                          {pauta.titulo}
-                        </h4>
+                      return (
+                        <article
+                          key={pauta.id}
+                          draggable
+                          onDragStart={() => setDraggedId(pauta.id)}
+                          onDragEnd={() => {
+                            setDraggedId(null);
+                            setDragOverCol(null);
+                          }}
+                          className="bg-white rounded-lg p-4 border border-slate-200 cursor-grab active:cursor-grabbing hover:border-[#007a87]/60 transition-colors"
+                        >
+                          <p className="text-[11px] font-semibold text-[#007a87] mb-1.5 leading-snug">
+                            {pauta.departamento}
+                            <span aria-hidden="true"> · </span>
+                            <span
+                              className={
+                                pauta.origem === 'Líder Local'
+                                  ? 'text-[#9e720a]'
+                                  : 'text-slate-500'
+                              }
+                            >
+                              {pauta.origem === 'Líder Local'
+                                ? 'Igreja Local'
+                                : 'Comunicação ANPa'}
+                            </span>
+                          </p>
 
-                        <p className="text-xs text-slate-600 line-clamp-3 leading-relaxed mb-3">
-                          {pauta.descricao}
-                        </p>
+                          <h4 className="font-display text-sm font-bold text-[#003366] leading-snug mb-1.5">
+                            {pauta.titulo}
+                          </h4>
 
-                        <div className="border-t border-slate-100 pt-2.5 text-[11px] text-slate-600 space-y-1">
-                          <p className="truncate">
-                            <strong className="text-slate-800">Local:</strong>{' '}
-                            {pauta.localDistrito}
+                          <p className="text-xs text-slate-600 line-clamp-3 leading-relaxed mb-3">
+                            {pauta.descricao}
                           </p>
-                          <p className="truncate">
-                            <strong className="text-slate-800">Contato:</strong>{' '}
-                            {pauta.personagem}
-                          </p>
-                          <p className="tabular-nums">
-                            <strong className="text-slate-800">Data:</strong>{' '}
-                            {formatDateBR(pauta.dataPrevista)}{' '}
-                            <span aria-hidden="true">·</span>{' '}
-                            <strong className="text-slate-800">Img:</strong>{' '}
-                            {pauta.autorizacao}
-                          </p>
-                          <p className="truncate">
-                            <strong className="text-slate-800">Canal:</strong>{' '}
-                            {pauta.formato}
-                          </p>
-                        </div>
 
-                        <div className="mt-3 flex justify-end">
-                          <button
-                            type="button"
-                            onClick={() => openEditModal(pauta)}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded border border-slate-300 bg-slate-50 hover:bg-[#003366] hover:text-white hover:border-[#003366] text-xs font-semibold text-slate-700 transition-colors cursor-pointer"
-                          >
-                            <Pencil className="w-3 h-3" aria-hidden="true" />
-                            <span>Abrir / Editar</span>
-                          </button>
-                        </div>
-                      </article>
-                    ))
+                          <div className="border-t border-slate-100 pt-2.5 text-[11px] text-slate-600 space-y-1">
+                            <p className="truncate">
+                              <strong className="text-slate-800">Local:</strong>{' '}
+                              {pauta.localDistrito}
+                            </p>
+                            <p className="truncate">
+                              <strong className="text-slate-800">Contato:</strong>{' '}
+                              {pauta.personagem}
+                            </p>
+                            <p className="tabular-nums">
+                              <strong className="text-slate-800">Data:</strong>{' '}
+                              {formatDateBR(pauta.dataPrevista)}
+                              {pauta.horarioEvento ? ` · ${pauta.horarioEvento}` : ''}{' '}
+                              <span aria-hidden="true">·</span>{' '}
+                              <strong className="text-slate-800">Img:</strong>{' '}
+                              {pauta.autorizacao}
+                            </p>
+                            <p className="truncate">
+                              <strong className="text-slate-800">Canal:</strong>{' '}
+                              {pauta.formato}
+                              {fotosCount > 0 && (
+                                <>
+                                  {' '}
+                                  <span aria-hidden="true">·</span>{' '}
+                                  <strong className="text-[#007a87]">
+                                    {fotosCount}{' '}
+                                    {fotosCount === 1 ? 'foto' : 'fotos'}
+                                  </strong>
+                                </>
+                              )}
+                            </p>
+                          </div>
+
+                          <div className="mt-3 flex justify-end">
+                            <button
+                              type="button"
+                              onClick={() => openEditModal(pauta)}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded border border-slate-300 bg-slate-50 hover:bg-[#003366] hover:text-white hover:border-[#003366] text-xs font-semibold text-slate-700 transition-colors cursor-pointer"
+                            >
+                              <Pencil className="w-3 h-3" aria-hidden="true" />
+                              <span>Abrir / Editar</span>
+                            </button>
+                          </div>
+                        </article>
+                      );
+                    })
                   )}
                 </div>
               </div>
@@ -682,10 +836,12 @@ export function AdminEditorialPanel({
           aria-labelledby="modal-pauta-titulo"
           className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4"
         >
-          <div className="bg-white rounded-xl w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden border border-slate-200 shadow-xl">
+          <div className="bg-white rounded-xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden border border-slate-200 shadow-xl">
             <div className="bg-[#003366] text-white px-5 py-4 flex items-center justify-between gap-4">
               <h3 id="modal-pauta-titulo" className="font-display text-base font-bold">
-                {modalForm.id ? 'Detalhes e Triagem da Pauta' : 'Nova Pauta Interna — ANPa'}
+                {modalForm.id
+                  ? 'Detalhes, Fotos e Triagem da Pauta'
+                  : 'Nova Pauta Interna — ANPa'}
               </h3>
               <button
                 type="button"
@@ -697,14 +853,20 @@ export function AdminEditorialPanel({
               </button>
             </div>
 
-            <form onSubmit={handleModalSubmit} className="flex flex-col flex-1 overflow-hidden">
+            <form
+              onSubmit={handleModalSubmit}
+              className="flex flex-col flex-1 overflow-hidden"
+            >
               <div className="p-5 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {modalError && (
                   <div
                     role="alert"
                     className="sm:col-span-2 p-3 rounded-lg bg-red-50 border border-red-200 text-xs font-medium text-red-800 flex items-start gap-2"
                   >
-                    <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" aria-hidden="true" />
+                    <AlertCircle
+                      className="w-4 h-4 text-red-600 shrink-0 mt-0.5"
+                      aria-hidden="true"
+                    />
                     <span>{modalError}</span>
                   </div>
                 )}
@@ -830,6 +992,25 @@ export function AdminEditorialPanel({
 
                 <div>
                   <label className="block text-xs font-bold text-[#003366] mb-1">
+                    Horário do Evento
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={PAUTA_CONSTRAINTS.horarioEvento.maxLength}
+                    value={modalForm.horarioEvento}
+                    onChange={(e) =>
+                      setModalForm((prev) => ({
+                        ...prev,
+                        horarioEvento: e.target.value,
+                      }))
+                    }
+                    placeholder="Ex.: 08h30 às 17h"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:border-[#007a87]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-[#003366] mb-1">
                     Autorização de Imagem
                   </label>
                   <select
@@ -891,6 +1072,25 @@ export function AdminEditorialPanel({
                   />
                 </div>
 
+                <div>
+                  <label className="block text-xs font-bold text-[#003366] mb-1">
+                    Público Estimado
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={PAUTA_CONSTRAINTS.publicoEstimado.maxLength}
+                    value={modalForm.publicoEstimado}
+                    onChange={(e) =>
+                      setModalForm((prev) => ({
+                        ...prev,
+                        publicoEstimado: e.target.value,
+                      }))
+                    }
+                    placeholder="Ex.: 250 participantes"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:border-[#007a87]"
+                  />
+                </div>
+
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-bold text-[#003366] mb-1">
                     Líder / Contato / Entrevistado *
@@ -907,6 +1107,78 @@ export function AdminEditorialPanel({
                       }))
                     }
                     placeholder="Ex.: Pr. Carlos Mendes / Dir. Lucas ((91) 98888-7777)"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:border-[#007a87]"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-bold text-[#003366] mb-1">
+                    Endereço Completo do Evento
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={PAUTA_CONSTRAINTS.enderecoEvento.maxLength}
+                    value={modalForm.enderecoEvento}
+                    onChange={(e) =>
+                      setModalForm((prev) => ({
+                        ...prev,
+                        enderecoEvento: e.target.value,
+                      }))
+                    }
+                    placeholder="Rua, número, bairro e ponto de referência"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:border-[#007a87]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-[#003366] mb-1">
+                    Convidados / Entrevistados Sugeridos
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={PAUTA_CONSTRAINTS.convidadosEntrevistados.maxLength}
+                    value={modalForm.convidadosEntrevistados}
+                    onChange={(e) =>
+                      setModalForm((prev) => ({
+                        ...prev,
+                        convidadosEntrevistados: e.target.value,
+                      }))
+                    }
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:border-[#007a87]"
+                  />
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-bold text-[#003366]">
+                      Link de Apoio (Drive / Vídeo / Página)
+                    </label>
+                    {modalForm.linkMaterial.trim() &&
+                      PAUTA_CONSTRAINTS.linkMaterial.pattern.test(
+                        modalForm.linkMaterial.trim(),
+                      ) && (
+                        <a
+                          href={modalForm.linkMaterial.trim()}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#007a87] hover:underline"
+                        >
+                          <span>Abrir link</span>
+                          <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                        </a>
+                      )}
+                  </div>
+                  <input
+                    type="url"
+                    maxLength={PAUTA_CONSTRAINTS.linkMaterial.maxLength}
+                    value={modalForm.linkMaterial}
+                    onChange={(e) =>
+                      setModalForm((prev) => ({
+                        ...prev,
+                        linkMaterial: e.target.value,
+                      }))
+                    }
+                    placeholder="https://..."
                     className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:border-[#007a87]"
                   />
                 </div>
@@ -932,6 +1204,25 @@ export function AdminEditorialPanel({
 
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-bold text-[#003366] mb-1">
+                    Observações Adicionais do Evento
+                  </label>
+                  <textarea
+                    rows={2}
+                    maxLength={PAUTA_CONSTRAINTS.informacoesAdicionais.maxLength}
+                    value={modalForm.informacoesAdicionais}
+                    onChange={(e) =>
+                      setModalForm((prev) => ({
+                        ...prev,
+                        informacoesAdicionais: e.target.value,
+                      }))
+                    }
+                    placeholder="Programação, logística, serviços oferecidos ou dados complementares"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:border-[#007a87] resize-y"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-bold text-[#003366] mb-1">
                     Retorno Editorial para o Líder Local
                   </label>
                   <input
@@ -948,12 +1239,66 @@ export function AdminEditorialPanel({
                     className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:border-[#007a87]"
                   />
                 </div>
+
+                {/* Galeria e Upload de Fotos da Pauta */}
+                <div className="sm:col-span-2 pt-3 border-t border-slate-200 space-y-3">
+                  {loadingModalPhotos ? (
+                    <p className="text-xs text-slate-500">
+                      Carregando fotos anexadas...
+                    </p>
+                  ) : (
+                    <>
+                      {modalPhotos.length > 0 && (
+                        <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
+                          <span className="text-xs font-semibold text-slate-600">
+                            Ações rápidas nas fotos recebidas:
+                          </span>
+                          <div className="flex flex-wrap items-center gap-2">
+                            {modalPhotos.map((foto, idx) => (
+                              <div
+                                key={foto.localId}
+                                className="inline-flex items-center gap-1 rounded border border-slate-300 bg-slate-50 px-2 py-1 text-[11px]"
+                              >
+                                <span className="font-semibold text-[#003366]">
+                                  Foto {idx + 1}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => setPreviewPhoto(foto)}
+                                  title="Ampliar foto"
+                                  className="p-0.5 text-slate-600 hover:text-[#003366] cursor-pointer"
+                                >
+                                  <Maximize2 className="w-3 h-3" aria-hidden="true" />
+                                </button>
+                                <a
+                                  href={foto.dataUrl}
+                                  download={foto.nomeArquivo}
+                                  title="Baixar foto"
+                                  className="p-0.5 text-[#007a87] hover:text-[#005f69]"
+                                >
+                                  <Download className="w-3 h-3" aria-hidden="true" />
+                                </a>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      <PhotoUploadField
+                        photos={modalPhotos}
+                        onChange={setModalPhotos}
+                        disabled={saving}
+                        compact
+                      />
+                    </>
+                  )}
+                </div>
               </div>
 
               <div className="px-5 py-4 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  {modalForm.id && (
-                    confirmDelete ? (
+                  {modalForm.id &&
+                    (confirmDelete ? (
                       <div className="inline-flex items-center gap-2">
                         <span className="text-xs font-semibold text-red-700">
                           Confirmar exclusão?
@@ -985,8 +1330,7 @@ export function AdminEditorialPanel({
                         <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>Excluir</span>
                       </button>
-                    )
-                  )}
+                    ))}
                 </div>
 
                 <div className="flex items-center gap-2.5 ml-auto">
@@ -1008,6 +1352,62 @@ export function AdminEditorialPanel({
                 </div>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Lightbox para ampliar e baixar foto */}
+      {previewPhoto && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Visualização ampliada da foto"
+          onClick={() => setPreviewPhoto(null)}
+          className="fixed inset-0 z-[60] bg-slate-950/85 flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-xl max-w-3xl w-full overflow-hidden shadow-2xl border border-slate-200"
+          >
+            <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-4">
+              <p className="text-xs font-semibold text-[#003366] truncate">
+                {previewPhoto.nomeArquivo}
+              </p>
+              <div className="flex items-center gap-2 shrink-0">
+                <a
+                  href={previewPhoto.dataUrl}
+                  download={previewPhoto.nomeArquivo}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#007a87] hover:bg-[#005f69] text-white text-xs font-semibold transition-colors"
+                >
+                  <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Baixar</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setPreviewPhoto(null)}
+                  aria-label="Fechar visualização"
+                  className="p-1.5 rounded hover:bg-slate-100 text-slate-600 cursor-pointer"
+                >
+                  <X className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+            <div className="bg-slate-900 flex items-center justify-center max-h-[70vh]">
+              <img
+                src={previewPhoto.dataUrl}
+                alt={previewPhoto.legenda || previewPhoto.nomeArquivo}
+                referrerPolicy="no-referrer"
+                className="max-h-[70vh] w-auto object-contain"
+              />
+            </div>
+            {(previewPhoto.legenda || previewPhoto.credito) && (
+              <div className="px-4 py-3 bg-slate-50 text-xs text-slate-700 space-y-1">
+                {previewPhoto.legenda && <p>{previewPhoto.legenda}</p>}
+                {previewPhoto.credito && (
+                  <p className="text-slate-500">{previewPhoto.credito}</p>
+                )}
+              </div>
+            )}
           </div>
         </div>
       )}

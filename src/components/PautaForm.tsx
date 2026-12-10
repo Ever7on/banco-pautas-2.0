@@ -10,6 +10,8 @@ import {
 import {
   AlertCircle,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   ListChecks,
   LogIn,
   PlusCircle,
@@ -24,9 +26,13 @@ import {
   type AutorizacaoImagem,
   type Departamento,
   type PautaFormValues,
+  type PautaFotoRecord,
   type PautaRecord,
+  type PhotoDraftItem,
 } from '../types/pauta';
 import { formatDateBR, formatWhatsApp } from '../utils/formatters';
+import { fetchPautaPhotos, syncPautaPhotos } from '../utils/pautaPhotos';
+import { PhotoUploadField } from './PhotoUploadField';
 
 interface PautaFormProps {
   user: User | null;
@@ -48,7 +54,24 @@ const INITIAL_VALUES: PautaFormValues = {
   liderNome: '',
   liderContato: '',
   descricao: '',
+  horarioEvento: '',
+  enderecoEvento: '',
+  publicoEstimado: '',
+  convidadosEntrevistados: '',
+  linkMaterial: '',
+  informacoesAdicionais: '',
 };
+
+function hasExtraEventFields(pauta: PautaRecord): boolean {
+  return Boolean(
+    pauta.horarioEvento ||
+      pauta.enderecoEvento ||
+      pauta.publicoEstimado ||
+      pauta.convidadosEntrevistados ||
+      pauta.linkMaterial ||
+      pauta.informacoesAdicionais,
+  );
+}
 
 export function PautaForm({
   user,
@@ -64,6 +87,11 @@ export function PautaForm({
   const sectionRef = useRef<HTMLElement | null>(null);
 
   const [values, setValues] = useState<PautaFormValues>(INITIAL_VALUES);
+  const [showEventExtras, setShowEventExtras] = useState(false);
+  const [photos, setPhotos] = useState<PhotoDraftItem[]>([]);
+  const [existingPhotos, setExistingPhotos] = useState<PautaFotoRecord[]>([]);
+  const [loadingPhotos, setLoadingPhotos] = useState(false);
+
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [submittedSummary, setSubmittedSummary] = useState<{
@@ -71,10 +99,10 @@ export function PautaForm({
     departamento: Departamento;
     localDistrito: string;
     dataPrevista: string;
+    fotosCount: number;
     isUpdate: boolean;
   } | null>(null);
 
-  // Sincroniza nome do líder autenticado quando formulário está vazio
   useEffect(() => {
     if (user?.displayName && !editingPauta) {
       setValues((prev) =>
@@ -85,8 +113,9 @@ export function PautaForm({
     }
   }, [user, editingPauta]);
 
-  // Preenche campos ao editar uma pauta existente
   useEffect(() => {
+    let active = true;
+
     if (editingPauta) {
       setSubmittedSummary(null);
       setErrorMsg(null);
@@ -99,10 +128,54 @@ export function PautaForm({
         liderNome: editingPauta.liderNome,
         liderContato: editingPauta.liderContato,
         descricao: editingPauta.descricao,
+        horarioEvento: editingPauta.horarioEvento ?? '',
+        enderecoEvento: editingPauta.enderecoEvento ?? '',
+        publicoEstimado: editingPauta.publicoEstimado ?? '',
+        convidadosEntrevistados: editingPauta.convidadosEntrevistados ?? '',
+        linkMaterial: editingPauta.linkMaterial ?? '',
+        informacoesAdicionais: editingPauta.informacoesAdicionais ?? '',
       });
+      setShowEventExtras(hasExtraEventFields(editingPauta));
+
+      if ((editingPauta.fotosCount ?? 0) > 0) {
+        setLoadingPhotos(true);
+        fetchPautaPhotos(editingPauta.id)
+          .then((loaded) => {
+            if (!active) return;
+            setExistingPhotos(loaded);
+            setPhotos(
+              loaded.map((foto) => ({
+                localId: foto.id,
+                existingDocId: foto.id,
+                nomeArquivo: foto.nomeArquivo,
+                dataUrl: foto.dataUrl,
+                legenda: foto.legenda ?? '',
+                credito: foto.credito ?? '',
+              })),
+            );
+          })
+          .catch(() => {
+            if (!active) return;
+            setExistingPhotos([]);
+            setPhotos([]);
+          })
+          .finally(() => {
+            if (active) setLoadingPhotos(false);
+          });
+      } else {
+        setExistingPhotos([]);
+        setPhotos([]);
+      }
+
       sectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       setTimeout(() => tituloInputRef.current?.focus(), 350);
+    } else {
+      setExistingPhotos([]);
     }
+
+    return () => {
+      active = false;
+    };
   }, [editingPauta]);
 
   useEffect(() => {
@@ -129,6 +202,7 @@ export function PautaForm({
     const liderNome = v.liderNome.trim();
     const liderContato = v.liderContato.trim();
     const descricao = v.descricao.trim();
+    const linkMaterial = v.linkMaterial.trim();
 
     if (
       titulo.length < PAUTA_CONSTRAINTS.titulo.minLength ||
@@ -163,6 +237,12 @@ export function PautaForm({
       descricao.length > PAUTA_CONSTRAINTS.descricao.maxLength
     ) {
       return `Os detalhes da pauta devem ter entre ${PAUTA_CONSTRAINTS.descricao.minLength} e ${PAUTA_CONSTRAINTS.descricao.maxLength} caracteres.`;
+    }
+    if (
+      linkMaterial !== '' &&
+      !PAUTA_CONSTRAINTS.linkMaterial.pattern.test(linkMaterial)
+    ) {
+      return 'O link de apoio deve começar com https:// ou http://.';
     }
     return null;
   }
@@ -202,9 +282,31 @@ export function PautaForm({
         ? personagemRaw.slice(0, PAUTA_CONSTRAINTS.personagem.maxLength)
         : personagemRaw;
 
+    const horarioEvento = values.horarioEvento
+      .trim()
+      .slice(0, PAUTA_CONSTRAINTS.horarioEvento.maxLength);
+    const enderecoEvento = values.enderecoEvento
+      .trim()
+      .slice(0, PAUTA_CONSTRAINTS.enderecoEvento.maxLength);
+    const publicoEstimado = values.publicoEstimado
+      .trim()
+      .slice(0, PAUTA_CONSTRAINTS.publicoEstimado.maxLength);
+    const convidadosEntrevistados = values.convidadosEntrevistados
+      .trim()
+      .slice(0, PAUTA_CONSTRAINTS.convidadosEntrevistados.maxLength);
+    const linkMaterial = values.linkMaterial
+      .trim()
+      .slice(0, PAUTA_CONSTRAINTS.linkMaterial.maxLength);
+    const informacoesAdicionais = values.informacoesAdicionais
+      .trim()
+      .slice(0, PAUTA_CONSTRAINTS.informacoesAdicionais.maxLength);
+
     setSubmitting(true);
     try {
+      let targetPautaId: string;
+
       if (editingPauta) {
+        targetPautaId = editingPauta.id;
         const pautaPath = `pautas_anpa/${editingPauta.id}`;
         try {
           await updateDoc(doc(db, 'pautas_anpa', editingPauta.id), {
@@ -217,24 +319,36 @@ export function PautaForm({
             liderContato,
             personagem,
             descricao,
+            horarioEvento,
+            enderecoEvento,
+            publicoEstimado,
+            convidadosEntrevistados,
+            linkMaterial,
+            informacoesAdicionais,
+            fotosCount: photos.length,
             atualizadoEm: serverTimestamp(),
           });
         } catch (err) {
           handleFirestoreError(err, OperationType.UPDATE, pautaPath);
         }
 
+        await syncPautaPhotos(targetPautaId, user.uid, existingPhotos, photos);
+
         setSubmittedSummary({
           titulo,
           departamento: values.departamento,
           localDistrito,
           dataPrevista: values.dataPrevista,
+          fotosCount: photos.length,
           isUpdate: true,
         });
+        setPhotos([]);
+        setExistingPhotos([]);
         onCancelEdit();
       } else {
         const colPath = 'pautas_anpa';
         try {
-          await addDoc(collection(db, colPath), {
+          const createdRef = await addDoc(collection(db, colPath), {
             titulo,
             departamento: values.departamento,
             localDistrito,
@@ -244,6 +358,13 @@ export function PautaForm({
             liderContato,
             personagem,
             descricao,
+            horarioEvento,
+            enderecoEvento,
+            publicoEstimado,
+            convidadosEntrevistados,
+            linkMaterial,
+            informacoesAdicionais,
+            fotosCount: photos.length,
             status: 'Sugestão',
             prioridade: 'Média',
             formato: 'Portal Adventista (Notícias)',
@@ -253,8 +374,13 @@ export function PautaForm({
             autorEmail: user.email,
             criadoEm: serverTimestamp(),
           });
+          targetPautaId = createdRef.id;
         } catch (err) {
           handleFirestoreError(err, OperationType.CREATE, colPath);
+        }
+
+        if (photos.length > 0) {
+          await syncPautaPhotos(targetPautaId, user.uid, [], photos);
         }
 
         setSubmittedSummary({
@@ -262,8 +388,11 @@ export function PautaForm({
           departamento: values.departamento,
           localDistrito,
           dataPrevista: values.dataPrevista,
+          fotosCount: photos.length,
           isUpdate: false,
         });
+        setPhotos([]);
+        setExistingPhotos([]);
       }
 
       sectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -281,6 +410,9 @@ export function PautaForm({
   function handleResetForm() {
     setSubmittedSummary(null);
     setErrorMsg(null);
+    setShowEventExtras(false);
+    setPhotos([]);
+    setExistingPhotos([]);
     setValues({
       ...INITIAL_VALUES,
       liderNome: user?.displayName ?? '',
@@ -315,6 +447,13 @@ export function PautaForm({
             <p className="text-xs text-slate-500">
               {submittedSummary.departamento} · {submittedSummary.localDistrito} ·{' '}
               {formatDateBR(submittedSummary.dataPrevista)}
+              {submittedSummary.fotosCount > 0 && (
+                <>
+                  {' '}
+                  · {submittedSummary.fotosCount}{' '}
+                  {submittedSummary.fotosCount === 1 ? 'foto anexada' : 'fotos anexadas'}
+                </>
+              )}
             </p>
           </div>
 
@@ -347,13 +486,17 @@ export function PautaForm({
                   : 'Formulário de Sugestão de Pauta'}
               </h2>
               <p className="text-sm text-slate-600 max-w-2xl">
-                Preencha os campos abaixo com as informações principais. Nossa equipe entrará em contato pelo WhatsApp se precisar de material complementar.
+                Preencha os campos principais e, se desejar, inclua fotos e dados complementares do evento para ajudar nossa equipe na produção da matéria.
               </p>
             </div>
             {editingPauta && (
               <button
                 type="button"
-                onClick={onCancelEdit}
+                onClick={() => {
+                  setPhotos([]);
+                  setExistingPhotos([]);
+                  onCancelEdit();
+                }}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" aria-hidden="true" />
@@ -552,7 +695,7 @@ export function PautaForm({
                     htmlFor="descricao"
                     className="block text-sm font-bold text-[#003366]"
                   >
-                    Detalhes da Pauta (O que vai acontecer, quem participa, horários e material disponível) *
+                    Detalhes da Pauta (O que vai acontecer, quem participa e resumo da história) *
                   </label>
                   <span className="text-xs text-slate-400 tabular-nums shrink-0">
                     {values.descricao.length}/{PAUTA_CONSTRAINTS.descricao.maxLength}
@@ -565,9 +708,170 @@ export function PautaForm({
                   maxLength={PAUTA_CONSTRAINTS.descricao.maxLength}
                   value={values.descricao}
                   onChange={(e) => updateField('descricao', e.target.value)}
-                  placeholder="Conte os detalhes principais da história, número estimado de participantes, endereço e se a equipe local já tem fotos ou vídeos gravados..."
+                  placeholder="Conte os detalhes principais da história, impacto na comunidade, testemunhos ou momentos marcantes da programação..."
                   className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm text-slate-900 bg-white focus:outline-none focus:border-[#007a87] focus:ring-3 focus:ring-[#007a87]/15 resize-y"
                 />
+              </div>
+
+              {/* Seção expansível de mais informações relacionadas ao evento */}
+              <div className="md:col-span-2 pt-2 border-t border-slate-200">
+                <button
+                  type="button"
+                  aria-expanded={showEventExtras}
+                  onClick={() => setShowEventExtras((prev) => !prev)}
+                  className="w-full flex items-center justify-between gap-4 py-2.5 px-3.5 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-left transition-colors cursor-pointer"
+                >
+                  <div>
+                    <span className="block text-sm font-bold text-[#003366]">
+                      Mais informações sobre o evento (opcional)
+                    </span>
+                    <span className="block text-xs text-slate-500 mt-0.5">
+                      Horário, endereço completo, público estimado, entrevistados, link do Drive e observações extras
+                    </span>
+                  </div>
+                  {showEventExtras ? (
+                    <ChevronUp className="w-4 h-4 text-[#003366] shrink-0" aria-hidden="true" />
+                  ) : (
+                    <ChevronDown className="w-4 h-4 text-[#003366] shrink-0" aria-hidden="true" />
+                  )}
+                </button>
+
+                {showEventExtras && (
+                  <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+                    <div>
+                      <label
+                        htmlFor="horarioEvento"
+                        className="block text-xs font-bold text-[#003366] mb-1.5"
+                      >
+                        Horário do Evento
+                      </label>
+                      <input
+                        id="horarioEvento"
+                        type="text"
+                        maxLength={PAUTA_CONSTRAINTS.horarioEvento.maxLength}
+                        value={values.horarioEvento}
+                        onChange={(e) => updateField('horarioEvento', e.target.value)}
+                        placeholder="Ex.: 08h30 às 17h00"
+                        className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm text-slate-900 bg-white focus:outline-none focus:border-[#007a87] focus:ring-3 focus:ring-[#007a87]/15"
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="publicoEstimado"
+                        className="block text-xs font-bold text-[#003366] mb-1.5"
+                      >
+                        Público Estimado / Beneficiados
+                      </label>
+                      <input
+                        id="publicoEstimado"
+                        type="text"
+                        maxLength={PAUTA_CONSTRAINTS.publicoEstimado.maxLength}
+                        value={values.publicoEstimado}
+                        onChange={(e) => updateField('publicoEstimado', e.target.value)}
+                        placeholder="Ex.: 250 pessoas da comunidade"
+                        className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm text-slate-900 bg-white focus:outline-none focus:border-[#007a87] focus:ring-3 focus:ring-[#007a87]/15"
+                      />
+                    </div>
+
+                    <div className="md:col-span-2">
+                      <label
+                        htmlFor="enderecoEvento"
+                        className="block text-xs font-bold text-[#003366] mb-1.5"
+                      >
+                        Endereço Completo ou Ponto de Referência
+                      </label>
+                      <input
+                        id="enderecoEvento"
+                        type="text"
+                        maxLength={PAUTA_CONSTRAINTS.enderecoEvento.maxLength}
+                        value={values.enderecoEvento}
+                        onChange={(e) => updateField('enderecoEvento', e.target.value)}
+                        placeholder="Ex.: Av. Maximino Porpino, 450 - Centro, Castanhal - PA"
+                        className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm text-slate-900 bg-white focus:outline-none focus:border-[#007a87] focus:ring-3 focus:ring-[#007a87]/15"
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="convidadosEntrevistados"
+                        className="block text-xs font-bold text-[#003366] mb-1.5"
+                      >
+                        Pastores, Convidados ou Entrevistados
+                      </label>
+                      <input
+                        id="convidadosEntrevistados"
+                        type="text"
+                        maxLength={PAUTA_CONSTRAINTS.convidadosEntrevistados.maxLength}
+                        value={values.convidadosEntrevistados}
+                        onChange={(e) =>
+                          updateField('convidadosEntrevistados', e.target.value)
+                        }
+                        placeholder="Ex.: Pr. Marcos Lima, Dra. Camila (coordenadora)"
+                        className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm text-slate-900 bg-white focus:outline-none focus:border-[#007a87] focus:ring-3 focus:ring-[#007a87]/15"
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="linkMaterial"
+                        className="block text-xs font-bold text-[#003366] mb-1.5"
+                      >
+                        Link de Apoio (Google Drive, Vídeo ou Página)
+                      </label>
+                      <input
+                        id="linkMaterial"
+                        type="url"
+                        maxLength={PAUTA_CONSTRAINTS.linkMaterial.maxLength}
+                        value={values.linkMaterial}
+                        onChange={(e) => updateField('linkMaterial', e.target.value)}
+                        placeholder="https://drive.google.com/..."
+                        className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm text-slate-900 bg-white focus:outline-none focus:border-[#007a87] focus:ring-3 focus:ring-[#007a87]/15"
+                      />
+                    </div>
+
+                    <div className="md:col-span-2">
+                      <div className="flex items-center justify-between gap-4 mb-1.5">
+                        <label
+                          htmlFor="informacoesAdicionais"
+                          className="block text-xs font-bold text-[#003366]"
+                        >
+                          Observações Adicionais do Evento (programação, logística, curiosidades)
+                        </label>
+                        <span className="text-xs text-slate-400 tabular-nums shrink-0">
+                          {values.informacoesAdicionais.length}/
+                          {PAUTA_CONSTRAINTS.informacoesAdicionais.maxLength}
+                        </span>
+                      </div>
+                      <textarea
+                        id="informacoesAdicionais"
+                        rows={3}
+                        maxLength={PAUTA_CONSTRAINTS.informacoesAdicionais.maxLength}
+                        value={values.informacoesAdicionais}
+                        onChange={(e) =>
+                          updateField('informacoesAdicionais', e.target.value)
+                        }
+                        placeholder="Cronograma, serviços oferecidos, parceiros locais, depoimentos já colhidos ou orientações para cobertura..."
+                        className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm text-slate-900 bg-white focus:outline-none focus:border-[#007a87] focus:ring-3 focus:ring-[#007a87]/15 resize-y"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Upload de fotos para composição da matéria */}
+              <div className="md:col-span-2 pt-2 border-t border-slate-200">
+                {loadingPhotos ? (
+                  <p className="text-xs text-slate-500 py-3">
+                    Carregando fotos já anexadas...
+                  </p>
+                ) : (
+                  <PhotoUploadField
+                    photos={photos}
+                    onChange={setPhotos}
+                    disabled={submitting}
+                  />
+                )}
               </div>
             </div>
 
@@ -579,7 +883,7 @@ export function PautaForm({
               <Send className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>
                 {submitting
-                  ? 'Enviando sugestão...'
+                  ? 'Enviando sugestão e fotos...'
                   : editingPauta
                     ? 'Salvar Alterações da Pauta'
                     : 'Enviar Sugestão para a Comunicação ANPa'}

@@ -75,8 +75,10 @@ service cloud.firestore {
     function isValidPauta(data) {
       return data.keys().hasOnly([
           'titulo', 'departamento', 'localDistrito', 'dataPrevista', 'autorizacao',
-          'liderNome', 'liderContato', 'personagem', 'descricao', 'status',
-          'prioridade', 'formato', 'responsavel', 'origem', 'autorUid',
+          'liderNome', 'liderContato', 'personagem', 'descricao',
+          'horarioEvento', 'enderecoEvento', 'publicoEstimado',
+          'convidadosEntrevistados', 'linkMaterial', 'informacoesAdicionais', 'fotosCount',
+          'status', 'prioridade', 'formato', 'responsavel', 'origem', 'autorUid',
           'autorEmail', 'criadoEm', 'notasEditoriais', 'atualizadoEm'
         ]) &&
         data.titulo is string && data.titulo.size() >= 5 && data.titulo.size() <= 160 &&
@@ -88,6 +90,13 @@ service cloud.firestore {
         data.liderContato is string && data.liderContato.size() >= 3 && data.liderContato.size() <= 25 &&
         data.personagem is string && data.personagem.size() >= 3 && data.personagem.size() <= 140 &&
         data.descricao is string && data.descricao.size() >= 10 && data.descricao.size() <= 4000 &&
+        (!('horarioEvento' in data) || (data.horarioEvento is string && data.horarioEvento.size() <= 40)) &&
+        (!('enderecoEvento' in data) || (data.enderecoEvento is string && data.enderecoEvento.size() <= 200)) &&
+        (!('publicoEstimado' in data) || (data.publicoEstimado is string && data.publicoEstimado.size() <= 100)) &&
+        (!('convidadosEntrevistados' in data) || (data.convidadosEntrevistados is string && data.convidadosEntrevistados.size() <= 240)) &&
+        (!('linkMaterial' in data) || (data.linkMaterial is string && data.linkMaterial.size() <= 400 && (data.linkMaterial == '' || data.linkMaterial.matches('^https?:\\/\\/.+$')))) &&
+        (!('informacoesAdicionais' in data) || (data.informacoesAdicionais is string && data.informacoesAdicionais.size() <= 1500)) &&
+        (!('fotosCount' in data) || (data.fotosCount is int && data.fotosCount >= 0 && data.fotosCount <= 5)) &&
         data.status is string && isValidStatus(data.status) &&
         data.prioridade is string && isValidPrioridade(data.prioridade) &&
         data.formato is string && isValidFormato(data.formato) &&
@@ -109,8 +118,10 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'titulo', 'departamento', 'localDistrito', 'dataPrevista', 'autorizacao',
-          'liderNome', 'liderContato', 'personagem', 'descricao', 'status',
-          'prioridade', 'formato', 'responsavel', 'origem', 'autorUid',
+          'liderNome', 'liderContato', 'personagem', 'descricao',
+          'horarioEvento', 'enderecoEvento', 'publicoEstimado',
+          'convidadosEntrevistados', 'linkMaterial', 'informacoesAdicionais', 'fotosCount',
+          'status', 'prioridade', 'formato', 'responsavel', 'origem', 'autorUid',
           'autorEmail', 'criadoEm'
         ]) &&
         isValidPauta(data) &&
@@ -133,8 +144,10 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'titulo', 'departamento', 'localDistrito', 'dataPrevista', 'autorizacao',
-          'liderNome', 'liderContato', 'personagem', 'descricao', 'status',
-          'prioridade', 'formato', 'responsavel', 'origem', 'autorUid',
+          'liderNome', 'liderContato', 'personagem', 'descricao',
+          'horarioEvento', 'enderecoEvento', 'publicoEstimado',
+          'convidadosEntrevistados', 'linkMaterial', 'informacoesAdicionais', 'fotosCount',
+          'status', 'prioridade', 'formato', 'responsavel', 'origem', 'autorUid',
           'autorEmail', 'criadoEm', 'notasEditoriais'
         ]) &&
         isValidPauta(data) &&
@@ -149,6 +162,34 @@ service cloud.firestore {
         incoming().criadoEm == existing().criadoEm &&
         incoming().origem == existing().origem &&
         incoming().atualizadoEm == request.time;
+    }
+
+    function existsParentPauta(pautaId) {
+      return exists(/databases/$(database)/documents/pautas_anpa/$(pautaId));
+    }
+
+    function getParentPauta(pautaId) {
+      return get(/databases/$(database)/documents/pautas_anpa/$(pautaId)).data;
+    }
+
+    function isValidPautaFoto(data, pautaId) {
+      return data.keys().hasAll([
+          'pautaId', 'autorUid', 'nomeArquivo', 'dataUrl', 'ordem', 'criadoEm'
+        ]) &&
+        data.keys().hasOnly([
+          'pautaId', 'autorUid', 'nomeArquivo', 'dataUrl', 'legenda', 'credito',
+          'ordem', 'criadoEm', 'atualizadoEm'
+        ]) &&
+        data.pautaId is string && data.pautaId == pautaId && isValidId(data.pautaId) &&
+        data.autorUid is string && isValidId(data.autorUid) &&
+        data.nomeArquivo is string && data.nomeArquivo.size() >= 1 && data.nomeArquivo.size() <= 140 &&
+        data.dataUrl is string && data.dataUrl.size() >= 30 && data.dataUrl.size() <= 500000 &&
+        data.dataUrl.matches('^data:image\\/(jpeg|webp);base64,[A-Za-z0-9+/=]+$') &&
+        (!('legenda' in data) || (data.legenda is string && data.legenda.size() <= 220)) &&
+        (!('credito' in data) || (data.credito is string && data.credito.size() <= 120)) &&
+        data.ordem is int && data.ordem >= 0 && data.ordem <= 10 &&
+        data.criadoEm is timestamp &&
+        (!('atualizadoEm' in data) || data.atualizadoEm is timestamp);
     }
 
     match /admins/{userId} {
@@ -172,6 +213,8 @@ service cloud.firestore {
           incoming().diff(existing()).affectedKeys().hasOnly([
             'titulo', 'departamento', 'localDistrito', 'dataPrevista', 'autorizacao',
             'liderNome', 'liderContato', 'personagem', 'descricao',
+            'horarioEvento', 'enderecoEvento', 'publicoEstimado',
+            'convidadosEntrevistados', 'linkMaterial', 'informacoesAdicionais', 'fotosCount',
             'status', 'prioridade', 'formato', 'responsavel', 'notasEditoriais', 'atualizadoEm'
           ])
         ) || (
@@ -180,7 +223,10 @@ service cloud.firestore {
           incoming().status == 'Sugestão' &&
           incoming().diff(existing()).affectedKeys().hasOnly([
             'titulo', 'departamento', 'localDistrito', 'dataPrevista', 'autorizacao',
-            'liderNome', 'liderContato', 'personagem', 'descricao', 'atualizadoEm'
+            'liderNome', 'liderContato', 'personagem', 'descricao',
+            'horarioEvento', 'enderecoEvento', 'publicoEstimado',
+            'convidadosEntrevistados', 'linkMaterial', 'informacoesAdicionais', 'fotosCount',
+            'atualizadoEm'
           ])
         )
       );
@@ -188,6 +234,37 @@ service cloud.firestore {
       allow delete: if isVerifiedUser() && isValidId(pautaId) && (
         isAdmin() || (existing().autorUid == request.auth.uid && existing().status == 'Sugestão')
       );
+
+      match /fotos/{fotoId} {
+        allow get: if isVerifiedUser() && isValidId(pautaId) && isValidId(fotoId) &&
+          existsParentPauta(pautaId) && (isAdmin() || getParentPauta(pautaId).autorUid == request.auth.uid);
+
+        allow list: if isVerifiedUser() && isValidId(pautaId) &&
+          existsParentPauta(pautaId) && (isAdmin() || getParentPauta(pautaId).autorUid == request.auth.uid);
+
+        allow create: if isVerifiedUser() && isValidId(pautaId) && isValidId(fotoId) &&
+          isValidPautaFoto(incoming(), pautaId) &&
+          incoming().autorUid == request.auth.uid &&
+          incoming().criadoEm == request.time &&
+          !('atualizadoEm' in incoming()) &&
+          existsParentPauta(pautaId) &&
+          (isAdmin() || (getParentPauta(pautaId).autorUid == request.auth.uid && getParentPauta(pautaId).status == 'Sugestão'));
+
+        allow update: if isVerifiedUser() && isValidId(pautaId) && isValidId(fotoId) &&
+          isValidPautaFoto(incoming(), pautaId) &&
+          incoming().pautaId == existing().pautaId &&
+          incoming().autorUid == existing().autorUid &&
+          incoming().criadoEm == existing().criadoEm &&
+          incoming().dataUrl == existing().dataUrl &&
+          incoming().atualizadoEm == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['legenda', 'credito', 'ordem', 'atualizadoEm']) &&
+          existsParentPauta(pautaId) &&
+          (isAdmin() || (getParentPauta(pautaId).autorUid == request.auth.uid && getParentPauta(pautaId).status == 'Sugestão'));
+
+        allow delete: if isVerifiedUser() && isValidId(pautaId) && isValidId(fotoId) &&
+          existsParentPauta(pautaId) &&
+          (isAdmin() || (getParentPauta(pautaId).autorUid == request.auth.uid && getParentPauta(pautaId).status == 'Sugestão'));
+      }
     }
   }
 }

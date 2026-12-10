@@ -9,10 +9,19 @@ import {
   query,
   where,
 } from 'firebase/firestore';
-import { FilePlus2, LogIn, Pencil, Trash2 } from 'lucide-react';
+import {
+  ExternalLink,
+  FilePlus2,
+  Images,
+  LogIn,
+  Pencil,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { db, handleFirestoreError, OperationType } from '../firebase';
-import type { PautaRecord } from '../types/pauta';
+import type { PautaFotoRecord, PautaRecord } from '../types/pauta';
 import { formatDateBR } from '../utils/formatters';
+import { fetchPautaPhotos } from '../utils/pautaPhotos';
 import { StatusIndicator } from './StatusIndicator';
 
 interface MyPautasSectionProps {
@@ -39,6 +48,12 @@ export function MyPautasSection({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+
+  const [expandedPhotosMap, setExpandedPhotosMap] = useState<
+    Record<string, PautaFotoRecord[]>
+  >({});
+  const [loadingPhotosId, setLoadingPhotosId] = useState<string | null>(null);
+  const [lightboxPhoto, setLightboxPhoto] = useState<PautaFotoRecord | null>(null);
 
   const uid = user?.uid;
 
@@ -82,11 +97,43 @@ export function MyPautasSection({
     return unsubscribe;
   }, [authReady, uid, emailVerified]);
 
+  async function handleTogglePhotos(pautaId: string) {
+    if (expandedPhotosMap[pautaId]) {
+      setExpandedPhotosMap((prev) => {
+        const next = { ...prev };
+        delete next[pautaId];
+        return next;
+      });
+      return;
+    }
+
+    setActionError(null);
+    setLoadingPhotosId(pautaId);
+    try {
+      const photos = await fetchPautaPhotos(pautaId);
+      setExpandedPhotosMap((prev) => ({ ...prev, [pautaId]: photos }));
+    } catch {
+      setActionError('Não foi possível carregar as fotos desta pauta.');
+    } finally {
+      setLoadingPhotosId(null);
+    }
+  }
+
   async function handleDelete(pautaId: string) {
     setActionError(null);
     setDeletingId(pautaId);
     const docPath = `pautas_anpa/${pautaId}`;
     try {
+      const photos = await fetchPautaPhotos(pautaId);
+      for (const foto of photos) {
+        const fotoPath = `${docPath}/fotos/${foto.id}`;
+        try {
+          await deleteDoc(doc(db, 'pautas_anpa', pautaId, 'fotos', foto.id));
+        } catch (err) {
+          handleFirestoreError(err, OperationType.DELETE, fotoPath);
+        }
+      }
+
       try {
         await deleteDoc(doc(db, 'pautas_anpa', pautaId));
       } catch (err) {
@@ -188,6 +235,16 @@ export function MyPautasSection({
           {pautas.map((pauta) => {
             const canEdit = pauta.status === 'Sugestão';
             const isConfirming = confirmDeleteId === pauta.id;
+            const fotosCount = pauta.fotosCount ?? 0;
+            const loadedPhotos = expandedPhotosMap[pauta.id];
+            const hasEventExtras = Boolean(
+              pauta.horarioEvento ||
+                pauta.enderecoEvento ||
+                pauta.publicoEstimado ||
+                pauta.convidadosEntrevistados ||
+                pauta.linkMaterial ||
+                pauta.informacoesAdicionais,
+            );
 
             return (
               <article key={pauta.id} className="py-5 first:pt-0 last:pb-0">
@@ -201,6 +258,14 @@ export function MyPautasSection({
                       <span className="tabular-nums">
                         {formatDateBR(pauta.dataPrevista)}
                       </span>
+                      {pauta.horarioEvento ? ` (${pauta.horarioEvento})` : ''}
+                      {fotosCount > 0 && (
+                        <>
+                          {' '}
+                          · {fotosCount}{' '}
+                          {fotosCount === 1 ? 'foto anexada' : 'fotos anexadas'}
+                        </>
+                      )}
                     </p>
                   </div>
                   <div className="shrink-0">
@@ -212,58 +277,163 @@ export function MyPautasSection({
                   {pauta.descricao}
                 </p>
 
+                {hasEventExtras && (
+                  <div className="mb-3 p-3.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700 space-y-1.5">
+                    {pauta.enderecoEvento && (
+                      <p>
+                        <strong className="text-[#003366]">Endereço:</strong>{' '}
+                        {pauta.enderecoEvento}
+                      </p>
+                    )}
+                    {pauta.publicoEstimado && (
+                      <p>
+                        <strong className="text-[#003366]">Público estimado:</strong>{' '}
+                        {pauta.publicoEstimado}
+                      </p>
+                    )}
+                    {pauta.convidadosEntrevistados && (
+                      <p>
+                        <strong className="text-[#003366]">
+                          Convidados / Entrevistados:
+                        </strong>{' '}
+                        {pauta.convidadosEntrevistados}
+                      </p>
+                    )}
+                    {pauta.linkMaterial && (
+                      <p className="flex flex-wrap items-center gap-1.5">
+                        <strong className="text-[#003366]">Link de apoio:</strong>
+                        <a
+                          href={pauta.linkMaterial}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-[#007a87] hover:underline break-all"
+                        >
+                          <span>{pauta.linkMaterial}</span>
+                          <ExternalLink className="w-3 h-3 shrink-0" aria-hidden="true" />
+                        </a>
+                      </p>
+                    )}
+                    {pauta.informacoesAdicionais && (
+                      <p className="whitespace-pre-line">
+                        <strong className="text-[#003366]">
+                          Observações do evento:
+                        </strong>{' '}
+                        {pauta.informacoesAdicionais}
+                      </p>
+                    )}
+                  </div>
+                )}
+
                 <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
                   <span>
-                    Formato previsto: <strong className="text-slate-700">{pauta.formato}</strong> · Responsável ANPa:{' '}
+                    Formato previsto:{' '}
+                    <strong className="text-slate-700">{pauta.formato}</strong> ·
+                    Responsável ANPa:{' '}
                     <strong className="text-slate-700">{pauta.responsavel}</strong>
                   </span>
 
-                  {canEdit && (
-                    <div className="flex items-center gap-2">
-                      {isConfirming ? (
-                        <>
-                          <span className="text-xs font-medium text-red-700">
-                            Confirmar exclusão?
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => void handleDelete(pauta.id)}
-                            disabled={deletingId === pauta.id}
-                            className="px-2.5 py-1 rounded bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
-                          >
-                            Excluir
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeleteId(null)}
-                            className="px-2.5 py-1 rounded border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50 cursor-pointer"
-                          >
-                            Cancelar
-                          </button>
-                        </>
-                      ) : (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => onEditPauta(pauta)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 text-[#003366] hover:bg-slate-50 font-semibold cursor-pointer"
-                          >
-                            <Pencil className="w-3 h-3" aria-hidden="true" />
-                            <span>Editar</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeleteId(pauta.id)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-red-200 text-red-700 hover:bg-red-50 font-semibold cursor-pointer"
-                          >
-                            <Trash2 className="w-3 h-3" aria-hidden="true" />
-                            <span>Remover</span>
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {fotosCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => void handleTogglePhotos(pauta.id)}
+                        disabled={loadingPhotosId === pauta.id}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-slate-300 bg-white hover:bg-slate-50 text-[#003366] font-semibold cursor-pointer disabled:opacity-60"
+                      >
+                        <Images className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>
+                          {loadingPhotosId === pauta.id
+                            ? 'Carregando fotos...'
+                            : loadedPhotos
+                              ? 'Ocultar fotos'
+                              : `Ver fotos (${fotosCount})`}
+                        </span>
+                      </button>
+                    )}
+
+                    {canEdit && (
+                      <>
+                        {isConfirming ? (
+                          <>
+                            <span className="text-xs font-medium text-red-700">
+                              Confirmar exclusão?
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => void handleDelete(pauta.id)}
+                              disabled={deletingId === pauta.id}
+                              className="px-2.5 py-1 rounded bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
+                            >
+                              Excluir
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(null)}
+                              className="px-2.5 py-1 rounded border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50 cursor-pointer"
+                            >
+                              Cancelar
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => onEditPauta(pauta)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 text-[#003366] hover:bg-slate-50 font-semibold cursor-pointer"
+                            >
+                              <Pencil className="w-3 h-3" aria-hidden="true" />
+                              <span>Editar</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(pauta.id)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-red-200 text-red-700 hover:bg-red-50 font-semibold cursor-pointer"
+                            >
+                              <Trash2 className="w-3 h-3" aria-hidden="true" />
+                              <span>Remover</span>
+                            </button>
+                          </>
+                        )}
+                      </>
+                    )}
+                  </div>
                 </div>
+
+                {loadedPhotos && loadedPhotos.length > 0 && (
+                  <div className="mt-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+                    {loadedPhotos.map((foto, idx) => (
+                      <button
+                        key={foto.id}
+                        type="button"
+                        onClick={() => setLightboxPhoto(foto)}
+                        className="group text-left rounded-lg border border-slate-200 overflow-hidden bg-slate-50 hover:border-[#007a87] transition-colors cursor-pointer"
+                      >
+                        <div className="aspect-[4/3] bg-slate-100 overflow-hidden">
+                          <img
+                            src={foto.dataUrl}
+                            alt={foto.legenda || `Foto ${idx + 1} da pauta`}
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform"
+                          />
+                        </div>
+                        {(foto.legenda || foto.credito) && (
+                          <div className="p-2 text-[11px] text-slate-600 space-y-0.5">
+                            {foto.legenda && (
+                              <p className="line-clamp-2 text-slate-800">
+                                {foto.legenda}
+                              </p>
+                            )}
+                            {foto.credito && (
+                              <p className="truncate text-slate-500">
+                                {foto.credito}
+                              </p>
+                            )}
+                          </div>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                )}
 
                 {pauta.notasEditoriais && pauta.notasEditoriais.trim() !== '' && (
                   <div className="mt-3 p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700">
@@ -276,6 +446,51 @@ export function MyPautasSection({
               </article>
             );
           })}
+        </div>
+      )}
+
+      {lightboxPhoto && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Visualização ampliada da foto"
+          onClick={() => setLightboxPhoto(null)}
+          className="fixed inset-0 z-50 bg-slate-950/80 flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-xl max-w-3xl w-full overflow-hidden shadow-2xl border border-slate-200"
+          >
+            <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-4">
+              <p className="text-xs font-semibold text-[#003366] truncate">
+                {lightboxPhoto.nomeArquivo}
+              </p>
+              <button
+                type="button"
+                onClick={() => setLightboxPhoto(null)}
+                aria-label="Fechar visualização"
+                className="p-1 rounded hover:bg-slate-100 text-slate-600 cursor-pointer"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+            <div className="bg-slate-900 flex items-center justify-center max-h-[70vh]">
+              <img
+                src={lightboxPhoto.dataUrl}
+                alt={lightboxPhoto.legenda || lightboxPhoto.nomeArquivo}
+                referrerPolicy="no-referrer"
+                className="max-h-[70vh] w-auto object-contain"
+              />
+            </div>
+            {(lightboxPhoto.legenda || lightboxPhoto.credito) && (
+              <div className="px-4 py-3 bg-slate-50 text-xs text-slate-700 space-y-1">
+                {lightboxPhoto.legenda && <p>{lightboxPhoto.legenda}</p>}
+                {lightboxPhoto.credito && (
+                  <p className="text-slate-500">{lightboxPhoto.credito}</p>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       )}
     </section>
