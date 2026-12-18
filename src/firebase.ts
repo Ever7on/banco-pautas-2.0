@@ -2,11 +2,13 @@ import { initializeApp } from 'firebase/app';
 import {
   createUserWithEmailAndPassword,
   getAuth,
+  getRedirectResult,
   GoogleAuthProvider,
   sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   updateProfile,
   type User,
@@ -27,9 +29,53 @@ googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 export const BOOTSTRAPPED_ADMIN_EMAIL = 'spaik05.ferreira@gmail.com';
 
-export async function signInWithGoogle(): Promise<User> {
-  const result = await signInWithPopup(auth, googleProvider);
-  return result.user;
+export function isEmbeddedIframe(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.self !== window.top;
+  } catch {
+    return true;
+  }
+}
+
+export function isInAppBrowser(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  return /FBAN|FBAV|Instagram|WhatsApp|Line\/|MicroMessenger|TikTok|Snapchat|LinkedInApp|GSA\//i.test(
+    ua,
+  );
+}
+
+export function canUseRedirectFallback(): boolean {
+  return !isEmbeddedIframe() && !isInAppBrowser();
+}
+
+export async function signInWithGoogle(): Promise<User | null> {
+  // Inicia o popup imediatamente para preservar o gesto do usuário no navegador.
+  const popupPromise = signInWithPopup(auth, googleProvider);
+  try {
+    const result = await popupPromise;
+    return result.user;
+  } catch (err) {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code: unknown }).code)
+        : '';
+    if (code === 'auth/popup-blocked' && canUseRedirectFallback()) {
+      await signInWithRedirect(auth, googleProvider);
+      return null;
+    }
+    throw err;
+  }
+}
+
+export async function signInWithGoogleRedirect(): Promise<void> {
+  await signInWithRedirect(auth, googleProvider);
+}
+
+export async function resolveGoogleRedirectResult(): Promise<User | null> {
+  const result = await getRedirectResult(auth);
+  return result?.user ?? null;
 }
 
 export async function signInWithEmail(
@@ -83,7 +129,15 @@ export function getAuthErrorMessage(err: unknown): string {
     case 'auth/unauthorized-domain':
       return `O domínio "${host}" ainda não está autorizado no Firebase. Adicione-o em Firebase Console → Authentication → Settings → Authorized domains.`;
     case 'auth/popup-blocked':
-      return 'O navegador bloqueou a janela de login do Google. Permita pop-ups ou use a opção de entrar com e-mail e senha.';
+      if (isInAppBrowser()) {
+        return 'O login do Google é bloqueado dentro de navegadores de aplicativos (como WhatsApp ou Instagram). Toque no menu (⋮) para abrir no Chrome/Safari ou entre com e-mail e senha abaixo.';
+      }
+      if (isEmbeddedIframe()) {
+        return 'O navegador bloqueou a janela do Google dentro desta visualização. Abra o portal em uma nova aba, permita pop-ups ou entre com e-mail e senha abaixo.';
+      }
+      return 'O navegador bloqueou a janela de login do Google. Permita pop-ups para este site ou entre com e-mail e senha abaixo.';
+    case 'auth/web-storage-unsupported':
+      return 'Este navegador bloqueou o armazenamento necessário para concluir o login do Google. Ative os cookies ou use a opção de e-mail e senha abaixo.';
     case 'auth/operation-not-allowed':
       return 'O login por e-mail e senha ainda não foi ativado no Firebase Console (Authentication → Sign-in method → Email/Password).';
     case 'auth/email-already-in-use':

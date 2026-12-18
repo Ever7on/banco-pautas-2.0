@@ -1,7 +1,8 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { AlertCircle, CheckCircle2, Mail, X } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { AlertCircle, Check, CheckCircle2, Copy, Mail, X } from 'lucide-react';
 import {
   getAuthErrorMessage,
+  isInAppBrowser,
   registerWithEmail,
   resetPasswordByEmail,
   signInWithEmail,
@@ -14,6 +15,8 @@ interface AuthModalProps {
   onClose: () => void;
   title?: string;
   subtitle?: string;
+  externalError?: string | null;
+  onClearExternalError?: () => void;
 }
 
 type AuthMode = 'login' | 'register' | 'reset';
@@ -23,6 +26,8 @@ export function AuthModal({
   onClose,
   title = 'Acesse o Portal',
   subtitle = 'Entre com Google ou qualquer conta de e-mail (Outlook, Hotmail, Yahoo, institucional).',
+  externalError = null,
+  onClearExternalError,
 }: AuthModalProps) {
   const [mode, setMode] = useState<AuthMode>('login');
   const [name, setName] = useState('');
@@ -31,14 +36,19 @@ export function AuthModal({
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
+  const [popupBlockedHint, setPopupBlockedHint] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
+  const emailInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (open) {
-      setErrorMsg(null);
+      setErrorMsg(externalError);
       setInfoMsg(null);
       setPassword('');
+      setPopupBlockedHint(false);
+      setCopiedLink(false);
     }
-  }, [open]);
+  }, [open, externalError]);
 
   if (!open) return null;
 
@@ -46,14 +56,26 @@ export function AuthModal({
     setMode(next);
     setErrorMsg(null);
     setInfoMsg(null);
+    setPopupBlockedHint(false);
+    onClearExternalError?.();
   }
 
   async function handleGoogle() {
+    // Dispara imediatamente antes de atualizar estado para não perder ativação do usuário.
+    const googlePromise = signInWithGoogle();
     setErrorMsg(null);
     setInfoMsg(null);
+    setPopupBlockedHint(false);
+    onClearExternalError?.();
     setBusy(true);
+    let redirecting = false;
     try {
-      await signInWithGoogle();
+      const signedInUser = await googlePromise;
+      if (signedInUser === null) {
+        redirecting = true;
+        setInfoMsg('Redirecionando para o login do Google...');
+        return;
+      }
       onClose();
     } catch (err) {
       const code =
@@ -66,9 +88,26 @@ export function AuthModal({
       ) {
         return;
       }
+      if (code === 'auth/popup-blocked') {
+        setPopupBlockedHint(true);
+        setMode('login');
+        requestAnimationFrame(() => emailInputRef.current?.focus());
+      }
       setErrorMsg(getAuthErrorMessage(err));
     } finally {
-      setBusy(false);
+      if (!redirecting) {
+        setBusy(false);
+      }
+    }
+  }
+
+  async function handleCopyCurrentUrl() {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopiedLink(true);
+      window.setTimeout(() => setCopiedLink(false), 2500);
+    } catch {
+      setCopiedLink(false);
     }
   }
 
@@ -219,13 +258,34 @@ export function AuthModal({
           {errorMsg && (
             <div
               role="alert"
-              className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-900 flex items-start gap-2"
+              className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-900 space-y-2"
             >
-              <AlertCircle
-                className="w-4 h-4 text-red-600 shrink-0 mt-0.5"
-                aria-hidden="true"
-              />
-              <span>{errorMsg}</span>
+              <div className="flex items-start gap-2">
+                <AlertCircle
+                  className="w-4 h-4 text-red-600 shrink-0 mt-0.5"
+                  aria-hidden="true"
+                />
+                <span>{errorMsg}</span>
+              </div>
+              {popupBlockedHint && isInAppBrowser() && (
+                <button
+                  type="button"
+                  onClick={() => void handleCopyCurrentUrl()}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-white border border-red-200 text-red-800 hover:bg-red-100/50 font-semibold transition-colors cursor-pointer"
+                >
+                  {copiedLink ? (
+                    <>
+                      <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Link copiado! Cole no Chrome ou Safari</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Copiar link para abrir no navegador</span>
+                    </>
+                  )}
+                </button>
+              )}
             </div>
           )}
 
@@ -271,6 +331,7 @@ export function AuthModal({
                 E-mail
               </label>
               <input
+                ref={emailInputRef}
                 id="auth-email"
                 type="email"
                 required

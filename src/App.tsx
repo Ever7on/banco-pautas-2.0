@@ -3,6 +3,8 @@ import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
   auth,
   BOOTSTRAPPED_ADMIN_EMAIL,
+  getAuthErrorMessage,
+  resolveGoogleRedirectResult,
   signOutUser,
 } from './firebase';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -37,6 +39,9 @@ function PortalContent() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authRedirectError, setAuthRedirectError] = useState<string | null>(
+    null,
+  );
 
   const [isAdminView, setIsAdminView] = useState<boolean>(() => detectAdminRoute());
   const [activeTab, setActiveTab] = useState<PortalTab>('portal');
@@ -70,6 +75,18 @@ function PortalContent() {
       setAuthReady(true);
     });
     return unsubscribe;
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    resolveGoogleRedirectResult().catch((err) => {
+      if (!active) return;
+      setAuthRedirectError(getAuthErrorMessage(err));
+      setAuthModalOpen(true);
+    });
+    return () => {
+      active = false;
+    };
   }, []);
 
   async function handleRefreshUser(): Promise<boolean> {
@@ -248,7 +265,12 @@ function PortalContent() {
 
       <AuthModal
         open={authModalOpen}
-        onClose={() => setAuthModalOpen(false)}
+        onClose={() => {
+          setAuthModalOpen(false);
+          setAuthRedirectError(null);
+        }}
+        externalError={authRedirectError}
+        onClearExternalError={() => setAuthRedirectError(null)}
       />
 
       <footer className="bg-white border-t border-slate-200 py-6 px-4 text-center text-xs text-slate-500">
