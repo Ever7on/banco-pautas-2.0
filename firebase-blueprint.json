@@ -156,6 +156,12 @@
           "description": "Observações e retorno da equipe editorial da Comunicação ANPa.",
           "maxLength": 1000
         },
+        "linkPublicacao": {
+          "type": "string",
+          "description": "Link oficial da matéria publicada pela Comunicação ANPa.",
+          "maxLength": 400,
+          "pattern": "^(https?:\\/\\/.+)?$"
+        },
         "criadoEm": {
           "type": "string",
           "format": "date-time",

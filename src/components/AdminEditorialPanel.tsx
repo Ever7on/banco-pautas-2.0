@@ -14,13 +14,20 @@ import {
 } from 'firebase/firestore';
 import {
   AlertCircle,
+  Check,
+  Copy,
   Download,
   ExternalLink,
   FileSpreadsheet,
+  Flag,
+  LayoutGrid,
+  List,
   LogIn,
   Maximize2,
+  MessageCircle,
   Pencil,
   PlusCircle,
+  RotateCcw,
   Search,
   ShieldAlert,
   Trash2,
@@ -45,7 +52,12 @@ import {
   type PautaStatus,
   type PhotoDraftItem,
 } from '../types/pauta';
-import { formatDateBR } from '../utils/formatters';
+import {
+  buildPautaBriefingText,
+  buildWhatsAppUrl,
+  formatDateBR,
+  formatMonthLabelBR,
+} from '../utils/formatters';
 import { fetchPautaPhotos, syncPautaPhotos } from '../utils/pautaPhotos';
 
 interface AdminEditorialPanelProps {
@@ -63,6 +75,8 @@ const KANBAN_COLUMNS: { status: PautaStatus; label: string }[] = [
   { status: 'Em Aprovação', label: 'Em Aprovação' },
   { status: 'Publicado', label: 'Publicado' },
 ];
+
+type ViewMode = 'kanban' | 'list';
 
 interface ModalFormState {
   id: string | null;
@@ -84,6 +98,7 @@ interface ModalFormState {
   linkMaterial: string;
   informacoesAdicionais: string;
   notasEditoriais: string;
+  linkPublicacao: string;
 }
 
 const EMPTY_MODAL_FORM: ModalFormState = {
@@ -106,7 +121,12 @@ const EMPTY_MODAL_FORM: ModalFormState = {
   linkMaterial: '',
   informacoesAdicionais: '',
   notasEditoriais: '',
+  linkPublicacao: '',
 };
+
+function getLeaderContactTarget(pauta: PautaRecord): string {
+  return pauta.liderContato || pauta.personagem;
+}
 
 export function AdminEditorialPanel({
   user,
@@ -118,12 +138,19 @@ export function AdminEditorialPanel({
 }: AdminEditorialPanelProps) {
   const [pautas, setPautas] = useState<PautaRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [viewMode, setViewMode] = useState<ViewMode>('kanban');
+
   const [searchTerm, setSearchTerm] = useState('');
   const [depFilter, setDepFilter] = useState('');
   const [origemFilter, setOrigemFilter] = useState('');
+  const [prioridadeFilter, setPrioridadeFilter] = useState('');
+  const [mesFilter, setMesFilter] = useState('');
+  const [statusQuickFilter, setStatusQuickFilter] = useState<PautaStatus | ''>('');
 
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dragOverCol, setDragOverCol] = useState<PautaStatus | null>(null);
+  const [updatingStatusId, setUpdatingStatusId] = useState<string | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [modalForm, setModalForm] = useState<ModalFormState>(EMPTY_MODAL_FORM);
@@ -132,6 +159,7 @@ export function AdminEditorialPanel({
     [],
   );
   const [loadingModalPhotos, setLoadingModalPhotos] = useState(false);
+  const [downloadingAllPhotos, setDownloadingAllPhotos] = useState(false);
   const [previewPhoto, setPreviewPhoto] = useState<PhotoDraftItem | null>(null);
 
   const [modalError, setModalError] = useState<string | null>(null);
@@ -168,19 +196,86 @@ export function AdminEditorialPanel({
     return unsubscribe;
   }, [isAdmin]);
 
+  const availableMonths = useMemo(() => {
+    const set = new Set<string>();
+    for (const p of pautas) {
+      if (p.dataPrevista && /^\d{4}-\d{2}/.test(p.dataPrevista)) {
+        set.add(p.dataPrevista.slice(0, 7));
+      }
+    }
+    return Array.from(set).sort((a, b) => b.localeCompare(a));
+  }, [pautas]);
+
+  const counts = useMemo(() => {
+    const currentMonth = new Date().toISOString().slice(0, 7);
+    let sugestoes = 0;
+    let producao = 0;
+    let aprovacao = 0;
+    let publicadas = 0;
+    let publicadasMes = 0;
+    let urgentes = 0;
+
+    for (const p of pautas) {
+      if (p.status === 'Sugestão') sugestoes += 1;
+      else if (p.status === 'Em Produção') producao += 1;
+      else if (p.status === 'Em Aprovação') aprovacao += 1;
+      else if (p.status === 'Publicado') {
+        publicadas += 1;
+        if (p.dataPrevista?.startsWith(currentMonth)) {
+          publicadasMes += 1;
+        }
+      }
+
+      if (p.prioridade === 'Urgente' && p.status !== 'Publicado') {
+        urgentes += 1;
+      }
+    }
+
+    return { sugestoes, producao, aprovacao, publicadas, publicadasMes, urgentes };
+  }, [pautas]);
+
+  const hasActiveFilters = Boolean(
+    searchTerm.trim() ||
+      depFilter ||
+      origemFilter ||
+      prioridadeFilter ||
+      mesFilter ||
+      statusQuickFilter,
+  );
+
   const filtered = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     return pautas.filter((p) => {
+      if (statusQuickFilter && p.status !== statusQuickFilter) return false;
       if (depFilter && p.departamento !== depFilter) return false;
       if (origemFilter && p.origem !== origemFilter) return false;
+      if (prioridadeFilter && p.prioridade !== prioridadeFilter) return false;
+      if (mesFilter && !p.dataPrevista.startsWith(mesFilter)) return false;
       if (q) {
         const hay =
-          `${p.titulo} ${p.localDistrito} ${p.personagem} ${p.descricao} ${p.enderecoEvento ?? ''} ${p.convidadosEntrevistados ?? ''}`.toLowerCase();
+          `${p.titulo} ${p.localDistrito} ${p.personagem} ${p.descricao} ${p.enderecoEvento ?? ''} ${p.convidadosEntrevistados ?? ''} ${p.responsavel}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [pautas, depFilter, origemFilter, searchTerm]);
+  }, [
+    pautas,
+    statusQuickFilter,
+    depFilter,
+    origemFilter,
+    prioridadeFilter,
+    mesFilter,
+    searchTerm,
+  ]);
+
+  function clearFilters() {
+    setSearchTerm('');
+    setDepFilter('');
+    setOrigemFilter('');
+    setPrioridadeFilter('');
+    setMesFilter('');
+    setStatusQuickFilter('');
+  }
 
   function openNewModal() {
     setModalForm({
@@ -217,6 +312,7 @@ export function AdminEditorialPanel({
       linkMaterial: pauta.linkMaterial ?? '',
       informacoesAdicionais: pauta.informacoesAdicionais ?? '',
       notasEditoriais: pauta.notasEditoriais ?? '',
+      linkPublicacao: pauta.linkPublicacao ?? '',
     });
     setModalPhotos([]);
     setExistingModalPhotos([]);
@@ -260,6 +356,69 @@ export function AdminEditorialPanel({
     setModalError(null);
   }
 
+  async function handleCopyBriefing(
+    key: string,
+    briefingInput: Parameters<typeof buildPautaBriefingText>[0],
+  ) {
+    const text = buildPautaBriefingText(briefingInput);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedId(key);
+      window.setTimeout(() => {
+        setCopiedId((prev) => (prev === key ? null : prev));
+      }, 2000);
+    } catch {
+      setPanelError(
+        'Não foi possível copiar automaticamente. Verifique a permissão da área de transferência no navegador.',
+      );
+    }
+  }
+
+  async function handleDownloadAllPhotos() {
+    if (modalPhotos.length === 0) return;
+    setDownloadingAllPhotos(true);
+    try {
+      for (let idx = 0; idx < modalPhotos.length; idx += 1) {
+        const foto = modalPhotos[idx];
+        const link = document.createElement('a');
+        link.href = foto.dataUrl;
+        link.download = foto.nomeArquivo || `foto_${idx + 1}.jpg`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        if (idx < modalPhotos.length - 1) {
+          await new Promise((resolve) => window.setTimeout(resolve, 250));
+        }
+      }
+    } finally {
+      setDownloadingAllPhotos(false);
+    }
+  }
+
+  async function handleQuickStatusChange(
+    pauta: PautaRecord,
+    novoStatus: PautaStatus,
+  ) {
+    if (pauta.status === novoStatus) return;
+    setPanelError(null);
+    setUpdatingStatusId(pauta.id);
+    const docPath = `pautas_anpa/${pauta.id}`;
+    try {
+      try {
+        await updateDoc(doc(db, 'pautas_anpa', pauta.id), {
+          status: novoStatus,
+          atualizadoEm: serverTimestamp(),
+        });
+      } catch (err) {
+        handleFirestoreError(err, OperationType.UPDATE, docPath);
+      }
+    } catch {
+      setPanelError('Não foi possível alterar o status da pauta. Tente novamente.');
+    } finally {
+      setUpdatingStatusId(null);
+    }
+  }
+
   async function handleDrop(e: DragEvent<HTMLDivElement>, novoStatus: PautaStatus) {
     e.preventDefault();
     setDragOverCol(null);
@@ -269,20 +428,7 @@ export function AdminEditorialPanel({
     setDraggedId(null);
     if (!target || target.status === novoStatus) return;
 
-    setPanelError(null);
-    const docPath = `pautas_anpa/${target.id}`;
-    try {
-      try {
-        await updateDoc(doc(db, 'pautas_anpa', target.id), {
-          status: novoStatus,
-          atualizadoEm: serverTimestamp(),
-        });
-      } catch (err) {
-        handleFirestoreError(err, OperationType.UPDATE, docPath);
-      }
-    } catch {
-      setPanelError('Não foi possível mover a pauta de coluna. Tente novamente.');
-    }
+    await handleQuickStatusChange(target, novoStatus);
   }
 
   async function handleModalSubmit(e: FormEvent) {
@@ -321,6 +467,9 @@ export function AdminEditorialPanel({
     const linkMaterial = modalForm.linkMaterial
       .trim()
       .slice(0, PAUTA_CONSTRAINTS.linkMaterial.maxLength);
+    const linkPublicacao = modalForm.linkPublicacao
+      .trim()
+      .slice(0, PAUTA_CONSTRAINTS.linkPublicacao.maxLength);
     const informacoesAdicionais = modalForm.informacoesAdicionais
       .trim()
       .slice(0, PAUTA_CONSTRAINTS.informacoesAdicionais.maxLength);
@@ -368,6 +517,13 @@ export function AdminEditorialPanel({
       setModalError('O link de apoio deve começar com https:// ou http://.');
       return;
     }
+    if (
+      linkPublicacao !== '' &&
+      !PAUTA_CONSTRAINTS.linkPublicacao.pattern.test(linkPublicacao)
+    ) {
+      setModalError('O link da matéria publicada deve começar com https:// ou http://.');
+      return;
+    }
 
     setSaving(true);
     try {
@@ -394,6 +550,7 @@ export function AdminEditorialPanel({
             informacoesAdicionais,
             fotosCount: modalPhotos.length,
             notasEditoriais,
+            linkPublicacao,
             atualizadoEm: serverTimestamp(),
           });
         } catch (err) {
@@ -434,6 +591,7 @@ export function AdminEditorialPanel({
             informacoesAdicionais,
             fotosCount: modalPhotos.length,
             notasEditoriais,
+            linkPublicacao,
             origem: 'Comunicação ANPa',
             autorUid: user.uid,
             autorEmail: user.email,
@@ -508,6 +666,7 @@ export function AdminEditorialPanel({
       Origem: p.origem,
       'Qtd. Fotos': p.fotosCount ?? 0,
       'Link de Apoio': p.linkMaterial ?? '',
+      'Link Publicado': p.linkPublicacao ?? '',
       Detalhes: p.descricao,
       'Informações Complementares': p.informacoesAdicionais ?? '',
       'Retorno Editorial': p.notasEditoriais ?? '',
@@ -521,6 +680,11 @@ export function AdminEditorialPanel({
       `Banco_de_Pautas_ANPa_${new Date().toISOString().slice(0, 10)}.xlsx`,
     );
   }
+
+  const modalWhatsAppUrl = buildWhatsAppUrl(
+    modalForm.personagem,
+    `Olá! Aqui é da equipe de Comunicação da ANPa sobre a pauta "${modalForm.titulo}".`,
+  );
 
   if (!authReady) {
     return (
@@ -607,7 +771,7 @@ export function AdminEditorialPanel({
 
   return (
     <section aria-label="Painel Editorial Kanban ANPa">
-      {/* Cabeçalho e Ações do Painel */}
+      {/* Cabeçalho, Resumo e Filtros do Painel */}
       <div className="bg-white rounded-xl p-5 sm:p-6 border border-slate-200 mb-5">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 mb-5 border-b border-slate-200">
           <div>
@@ -615,10 +779,41 @@ export function AdminEditorialPanel({
               Gestão de Pautas · Painel Editorial ANPa
             </h2>
             <p className="text-sm text-slate-600 mt-0.5">
-              Arraste os cartões entre as colunas ou clique em Abrir / Editar para atualizar canal, fotos, dados do evento e retorno editorial.
+              Arraste os cartões ou use o seletor rápido de status para organizar a produção, falar no WhatsApp e publicar o link final.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <div
+              role="group"
+              aria-label="Modo de visualização"
+              className="inline-flex items-center p-1 rounded-lg bg-slate-100 border border-slate-200"
+            >
+              <button
+                type="button"
+                onClick={() => setViewMode('kanban')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  viewMode === 'kanban'
+                    ? 'bg-white text-[#003366] shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <LayoutGrid className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Quadro</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('list')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  viewMode === 'list'
+                    ? 'bg-white text-[#003366] shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <List className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Lista</span>
+              </button>
+            </div>
+
             <button
               type="button"
               onClick={handleExportExcel}
@@ -639,9 +834,107 @@ export function AdminEditorialPanel({
           </div>
         </div>
 
+        {/* Faixa de Resumo Clicável */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 pb-5 mb-5 border-b border-slate-100">
+          <button
+            type="button"
+            onClick={() =>
+              setStatusQuickFilter((prev) =>
+                prev === 'Sugestão' ? '' : 'Sugestão',
+              )
+            }
+            className={`text-left px-3.5 py-2.5 rounded-lg border transition-colors cursor-pointer ${
+              statusQuickFilter === 'Sugestão'
+                ? 'border-[#003366] bg-slate-50'
+                : 'border-slate-200 hover:bg-slate-50'
+            }`}
+          >
+            <span className="block text-xs text-slate-500">Sugestões</span>
+            <span className="block font-display text-xl font-bold text-[#003366] tabular-nums mt-0.5">
+              {counts.sugestoes}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              setStatusQuickFilter((prev) =>
+                prev === 'Em Produção' ? '' : 'Em Produção',
+              )
+            }
+            className={`text-left px-3.5 py-2.5 rounded-lg border transition-colors cursor-pointer ${
+              statusQuickFilter === 'Em Produção'
+                ? 'border-[#007a87] bg-[#e6f3f5]/50'
+                : 'border-slate-200 hover:bg-slate-50'
+            }`}
+          >
+            <span className="block text-xs text-slate-500">Em Produção</span>
+            <span className="block font-display text-xl font-bold text-[#007a87] tabular-nums mt-0.5">
+              {counts.producao}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              setStatusQuickFilter((prev) =>
+                prev === 'Em Aprovação' ? '' : 'Em Aprovação',
+              )
+            }
+            className={`text-left px-3.5 py-2.5 rounded-lg border transition-colors cursor-pointer ${
+              statusQuickFilter === 'Em Aprovação'
+                ? 'border-amber-600 bg-amber-50/60'
+                : 'border-slate-200 hover:bg-slate-50'
+            }`}
+          >
+            <span className="block text-xs text-slate-500">Em Aprovação</span>
+            <span className="block font-display text-xl font-bold text-amber-700 tabular-nums mt-0.5">
+              {counts.aprovacao}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              setStatusQuickFilter((prev) =>
+                prev === 'Publicado' ? '' : 'Publicado',
+              )
+            }
+            className={`text-left px-3.5 py-2.5 rounded-lg border transition-colors cursor-pointer ${
+              statusQuickFilter === 'Publicado'
+                ? 'border-emerald-600 bg-emerald-50/60'
+                : 'border-slate-200 hover:bg-slate-50'
+            }`}
+          >
+            <span className="block text-xs text-slate-500">
+              Publicadas ({counts.publicadasMes} no mês)
+            </span>
+            <span className="block font-display text-xl font-bold text-emerald-700 tabular-nums mt-0.5">
+              {counts.publicadas}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              setPrioridadeFilter((prev) => (prev === 'Urgente' ? '' : 'Urgente'))
+            }
+            className={`text-left px-3.5 py-2.5 rounded-lg border transition-colors cursor-pointer col-span-2 sm:col-span-1 ${
+              prioridadeFilter === 'Urgente'
+                ? 'border-red-600 bg-red-50/60'
+                : 'border-slate-200 hover:bg-slate-50'
+            }`}
+          >
+            <span className="block text-xs text-slate-500">Urgentes abertas</span>
+            <span className="block font-display text-xl font-bold text-red-700 tabular-nums mt-0.5">
+              {counts.urgentes}
+            </span>
+          </button>
+        </div>
+
         {/* Barra de Filtros */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-          <div className="relative md:col-span-2">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+          <div className="relative sm:col-span-2">
             <Search
               className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
               aria-hidden="true"
@@ -650,7 +943,7 @@ export function AdminEditorialPanel({
               type="search"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Buscar por título, igreja, endereço, entrevistado..."
+              placeholder="Buscar título, igreja, endereço, entrevistado..."
               aria-label="Buscar pautas"
               className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:border-[#007a87]"
             />
@@ -680,23 +973,208 @@ export function AdminEditorialPanel({
             <option value="Líder Local">Igreja Local (Líderes)</option>
             <option value="Comunicação ANPa">Comunicação ANPa</option>
           </select>
+
+          <select
+            value={prioridadeFilter}
+            onChange={(e) => setPrioridadeFilter(e.target.value)}
+            aria-label="Filtrar por prioridade"
+            className="px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white focus:outline-none focus:border-[#007a87]"
+          >
+            <option value="">Todas as Prioridades</option>
+            {PRIORIDADES.map((pr) => (
+              <option key={pr} value={pr}>
+                {pr}
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={mesFilter}
+            onChange={(e) => setMesFilter(e.target.value)}
+            aria-label="Filtrar por mês do evento"
+            className="px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white focus:outline-none focus:border-[#007a87]"
+          >
+            <option value="">Todos os Meses</option>
+            {availableMonths.map((ym) => (
+              <option key={ym} value={ym}>
+                {formatMonthLabelBR(ym)}
+              </option>
+            ))}
+          </select>
         </div>
+
+        {hasActiveFilters && (
+          <div className="mt-3 flex items-center justify-between gap-3 text-xs text-slate-500">
+            <span className="tabular-nums">
+              Exibindo {filtered.length} de {pautas.length}{' '}
+              {pautas.length === 1 ? 'pauta' : 'pautas'}
+            </span>
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="inline-flex items-center gap-1 font-semibold text-[#007a87] hover:underline cursor-pointer"
+            >
+              <RotateCcw className="w-3 h-3" aria-hidden="true" />
+              <span>Limpar filtros</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {panelError && (
         <div
           role="alert"
-          className="mb-4 p-3.5 rounded-lg bg-red-50 border border-red-200 text-sm text-red-900 flex items-center gap-2"
+          className="mb-4 p-3.5 rounded-lg bg-red-50 border border-red-200 text-sm text-red-900 flex items-center justify-between gap-2"
         >
-          <AlertCircle className="w-4 h-4 text-red-600 shrink-0" aria-hidden="true" />
-          <span>{panelError}</span>
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-red-600 shrink-0" aria-hidden="true" />
+            <span>{panelError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setPanelError(null)}
+            aria-label="Fechar aviso"
+            className="p-1 text-red-700 hover:bg-red-100 rounded cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
         </div>
       )}
 
-      {/* Quadro Kanban */}
+      {/* Conteúdo Principal: Kanban ou Lista */}
       {loading ? (
         <div className="bg-white rounded-xl border border-slate-200 py-16 text-center text-sm text-slate-500">
           Carregando pautas do Firestore...
+        </div>
+      ) : viewMode === 'list' ? (
+        <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
+          {filtered.length === 0 ? (
+            <div className="py-14 px-6 text-center text-sm text-slate-500">
+              Nenhuma pauta encontrada com os filtros selecionados.
+            </div>
+          ) : (
+            <table className="w-full text-left border-collapse min-w-[820px]">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
+                  <th className="py-3 px-4">Pauta / Departamento</th>
+                  <th className="py-3 px-4">Data / Local</th>
+                  <th className="py-3 px-4">Status</th>
+                  <th className="py-3 px-4">Prioridade / Canal</th>
+                  <th className="py-3 px-4 text-right">Ações</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-xs">
+                {filtered.map((pauta) => {
+                  const whatsUrl = buildWhatsAppUrl(
+                    getLeaderContactTarget(pauta),
+                    `Olá! Aqui é da equipe de Comunicação da ANPa sobre a pauta "${pauta.titulo}".`,
+                  );
+                  const isCopied = copiedId === pauta.id;
+
+                  return (
+                    <tr
+                      key={pauta.id}
+                      className="hover:bg-slate-50/70 transition-colors"
+                    >
+                      <td className="py-3 px-4 max-w-xs">
+                        <p className="font-display text-sm font-bold text-[#003366] leading-snug">
+                          {pauta.titulo}
+                        </p>
+                        <p className="text-[11px] text-slate-500 mt-0.5">
+                          {pauta.departamento} ·{' '}
+                          {pauta.origem === 'Líder Local'
+                            ? 'Igreja Local'
+                            : 'ANPa'}
+                          {(pauta.fotosCount ?? 0) > 0 &&
+                            ` · ${pauta.fotosCount} foto(s)`}
+                          {pauta.linkPublicacao && ' · Link publicado'}
+                        </p>
+                      </td>
+                      <td className="py-3 px-4 text-slate-600">
+                        <p className="tabular-nums font-medium text-slate-800">
+                          {formatDateBR(pauta.dataPrevista)}
+                        </p>
+                        <p className="truncate max-w-[200px]">
+                          {pauta.localDistrito}
+                        </p>
+                      </td>
+                      <td className="py-3 px-4">
+                        <select
+                          value={pauta.status}
+                          disabled={updatingStatusId === pauta.id}
+                          aria-label={`Alterar status de ${pauta.titulo}`}
+                          onChange={(e) =>
+                            void handleQuickStatusChange(
+                              pauta,
+                              e.target.value as PautaStatus,
+                            )
+                          }
+                          className="px-2 py-1.5 rounded border border-slate-300 bg-white text-xs font-semibold text-[#003366] focus:outline-none focus:border-[#007a87] disabled:opacity-60"
+                        >
+                          {KANBAN_COLUMNS.map((col) => (
+                            <option key={col.status} value={col.status}>
+                              {col.status}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td className="py-3 px-4 text-slate-600">
+                        <p
+                          className={`font-semibold ${
+                            pauta.prioridade === 'Urgente'
+                              ? 'text-red-700'
+                              : pauta.prioridade === 'Alta'
+                                ? 'text-amber-700'
+                                : 'text-slate-700'
+                          }`}
+                        >
+                          {pauta.prioridade}
+                        </p>
+                        <p className="truncate max-w-[180px]">{pauta.formato}</p>
+                      </td>
+                      <td className="py-3 px-4 text-right">
+                        <div className="inline-flex items-center gap-1.5">
+                          {whatsUrl && (
+                            <a
+                              href={whatsUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title="Chamar no WhatsApp"
+                              aria-label={`Chamar ${pauta.liderNome} no WhatsApp`}
+                              className="p-1.5 rounded border border-emerald-200 text-emerald-700 hover:bg-emerald-50 transition-colors"
+                            >
+                              <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                            </a>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => void handleCopyBriefing(pauta.id, pauta)}
+                            title="Copiar briefing"
+                            aria-label={`Copiar briefing de ${pauta.titulo}`}
+                            className="p-1.5 rounded border border-slate-300 text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+                          >
+                            {isCopied ? (
+                              <Check className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
+                            ) : (
+                              <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(pauta)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-slate-300 bg-slate-50 hover:bg-[#003366] hover:text-white hover:border-[#003366] font-semibold text-slate-700 transition-colors cursor-pointer"
+                          >
+                            <Pencil className="w-3 h-3" aria-hidden="true" />
+                            <span>Abrir</span>
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 items-start">
@@ -738,6 +1216,14 @@ export function AdminEditorialPanel({
                   ) : (
                     colItems.map((pauta) => {
                       const fotosCount = pauta.fotosCount ?? 0;
+                      const whatsUrl = buildWhatsAppUrl(
+                        getLeaderContactTarget(pauta),
+                        `Olá! Aqui é da equipe de Comunicação da ANPa sobre a pauta "${pauta.titulo}".`,
+                      );
+                      const isCopied = copiedId === pauta.id;
+                      const highPriority =
+                        pauta.prioridade === 'Urgente' ||
+                        pauta.prioridade === 'Alta';
 
                       return (
                         <article
@@ -750,21 +1236,35 @@ export function AdminEditorialPanel({
                           }}
                           className="bg-white rounded-lg p-4 border border-slate-200 cursor-grab active:cursor-grabbing hover:border-[#007a87]/60 transition-colors"
                         >
-                          <p className="text-[11px] font-semibold text-[#007a87] mb-1.5 leading-snug">
-                            {pauta.departamento}
-                            <span aria-hidden="true"> · </span>
-                            <span
-                              className={
-                                pauta.origem === 'Líder Local'
-                                  ? 'text-[#9e720a]'
-                                  : 'text-slate-500'
-                              }
-                            >
-                              {pauta.origem === 'Líder Local'
-                                ? 'Igreja Local'
-                                : 'Comunicação ANPa'}
-                            </span>
-                          </p>
+                          <div className="flex items-start justify-between gap-2 mb-1.5">
+                            <p className="text-[11px] font-semibold text-[#007a87] leading-snug">
+                              {pauta.departamento}
+                              <span aria-hidden="true"> · </span>
+                              <span
+                                className={
+                                  pauta.origem === 'Líder Local'
+                                    ? 'text-[#9e720a]'
+                                    : 'text-slate-500'
+                                }
+                              >
+                                {pauta.origem === 'Líder Local'
+                                  ? 'Igreja Local'
+                                  : 'ANPa'}
+                              </span>
+                            </p>
+                            {highPriority && (
+                              <span
+                                className={`inline-flex items-center gap-0.5 text-[11px] font-bold shrink-0 ${
+                                  pauta.prioridade === 'Urgente'
+                                    ? 'text-red-700'
+                                    : 'text-amber-700'
+                                }`}
+                              >
+                                <Flag className="w-3 h-3" aria-hidden="true" />
+                                <span>{pauta.prioridade}</span>
+                              </span>
+                            )}
+                          </div>
 
                           <h4 className="font-display text-sm font-bold text-[#003366] leading-snug mb-1.5">
                             {pauta.titulo}
@@ -805,17 +1305,77 @@ export function AdminEditorialPanel({
                                 </>
                               )}
                             </p>
+                            {pauta.linkPublicacao && (
+                              <p className="truncate">
+                                <a
+                                  href={pauta.linkPublicacao}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 font-semibold text-emerald-700 hover:underline"
+                                >
+                                  <ExternalLink className="w-3 h-3 shrink-0" aria-hidden="true" />
+                                  <span>Ver matéria publicada</span>
+                                </a>
+                              </p>
+                            )}
                           </div>
 
-                          <div className="mt-3 flex justify-end">
-                            <button
-                              type="button"
-                              onClick={() => openEditModal(pauta)}
-                              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded border border-slate-300 bg-slate-50 hover:bg-[#003366] hover:text-white hover:border-[#003366] text-xs font-semibold text-slate-700 transition-colors cursor-pointer"
+                          {/* Seletor rápido de status (mobile-friendly) + ações */}
+                          <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
+                            <select
+                              value={pauta.status}
+                              disabled={updatingStatusId === pauta.id}
+                              aria-label={`Mover status de ${pauta.titulo}`}
+                              onChange={(e) =>
+                                void handleQuickStatusChange(
+                                  pauta,
+                                  e.target.value as PautaStatus,
+                                )
+                              }
+                              className="min-w-0 flex-1 px-2 py-1.5 rounded border border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-700 focus:outline-none focus:border-[#007a87] disabled:opacity-60"
                             >
-                              <Pencil className="w-3 h-3" aria-hidden="true" />
-                              <span>Abrir / Editar</span>
-                            </button>
+                              {KANBAN_COLUMNS.map((c) => (
+                                <option key={c.status} value={c.status}>
+                                  {c.status}
+                                </option>
+                              ))}
+                            </select>
+
+                            <div className="flex items-center gap-1 shrink-0">
+                              {whatsUrl && (
+                                <a
+                                  href={whatsUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  title="Chamar no WhatsApp"
+                                  aria-label={`Chamar ${pauta.liderNome} no WhatsApp`}
+                                  className="p-1.5 rounded border border-emerald-200 text-emerald-700 hover:bg-emerald-50 transition-colors"
+                                >
+                                  <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                                </a>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => void handleCopyBriefing(pauta.id, pauta)}
+                                title={isCopied ? 'Briefing copiado' : 'Copiar briefing'}
+                                aria-label={`Copiar briefing de ${pauta.titulo}`}
+                                className="p-1.5 rounded border border-slate-300 text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+                              >
+                                {isCopied ? (
+                                  <Check className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
+                                ) : (
+                                  <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openEditModal(pauta)}
+                                className="inline-flex items-center gap-1 px-2 py-1.5 rounded border border-slate-300 bg-slate-50 hover:bg-[#003366] hover:text-white hover:border-[#003366] text-[11px] font-semibold text-slate-700 transition-colors cursor-pointer"
+                              >
+                                <Pencil className="w-3 h-3" aria-hidden="true" />
+                                <span>Abrir</span>
+                              </button>
+                            </div>
                           </div>
                         </article>
                       );
@@ -838,19 +1398,63 @@ export function AdminEditorialPanel({
         >
           <div className="bg-white rounded-xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden border border-slate-200 shadow-xl">
             <div className="bg-[#003366] text-white px-5 py-4 flex items-center justify-between gap-4">
-              <h3 id="modal-pauta-titulo" className="font-display text-base font-bold">
-                {modalForm.id
-                  ? 'Detalhes, Fotos e Triagem da Pauta'
-                  : 'Nova Pauta Interna — ANPa'}
-              </h3>
-              <button
-                type="button"
-                onClick={closeModal}
-                aria-label="Fechar modal"
-                className="p-1 rounded hover:bg-white/15 text-white transition-colors cursor-pointer"
-              >
-                <X className="w-5 h-5" aria-hidden="true" />
-              </button>
+              <div className="min-w-0">
+                <h3 id="modal-pauta-titulo" className="font-display text-base font-bold truncate">
+                  {modalForm.id
+                    ? 'Detalhes, Fotos e Triagem da Pauta'
+                    : 'Nova Pauta Interna — ANPa'}
+                </h3>
+                {modalForm.id && (
+                  <p className="text-xs text-blue-100 mt-0.5 truncate">
+                    {modalForm.status} · {modalForm.prioridade} · {modalForm.formato}
+                  </p>
+                )}
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {modalForm.id && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void handleCopyBriefing('modal', {
+                        ...modalForm,
+                        fotosCount: modalPhotos.length,
+                      })
+                    }
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded bg-white/15 hover:bg-white/25 text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    {copiedId === 'modal' ? (
+                      <>
+                        <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Copiado</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span className="hidden sm:inline">Copiar briefing</span>
+                      </>
+                    )}
+                  </button>
+                )}
+                {modalWhatsAppUrl && modalForm.id && (
+                  <a
+                    href={modalWhatsAppUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors whitespace-nowrap"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span className="hidden sm:inline">WhatsApp</span>
+                  </a>
+                )}
+                <button
+                  type="button"
+                  onClick={closeModal}
+                  aria-label="Fechar modal"
+                  className="p-1 rounded hover:bg-white/15 text-white transition-colors cursor-pointer"
+                >
+                  <X className="w-5 h-5" aria-hidden="true" />
+                </button>
+              </div>
             </div>
 
             <form
@@ -1240,6 +1844,41 @@ export function AdminEditorialPanel({
                   />
                 </div>
 
+                <div className="sm:col-span-2">
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-bold text-emerald-800">
+                      Link da Matéria Publicada (exibido para o líder compartilhar)
+                    </label>
+                    {modalForm.linkPublicacao.trim() &&
+                      PAUTA_CONSTRAINTS.linkPublicacao.pattern.test(
+                        modalForm.linkPublicacao.trim(),
+                      ) && (
+                        <a
+                          href={modalForm.linkPublicacao.trim()}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 hover:underline"
+                        >
+                          <span>Abrir matéria</span>
+                          <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                        </a>
+                      )}
+                  </div>
+                  <input
+                    type="url"
+                    maxLength={PAUTA_CONSTRAINTS.linkPublicacao.maxLength}
+                    value={modalForm.linkPublicacao}
+                    onChange={(e) =>
+                      setModalForm((prev) => ({
+                        ...prev,
+                        linkPublicacao: e.target.value,
+                      }))
+                    }
+                    placeholder="https://noticias.adventistas.org/... ou link do post/reel"
+                    className="w-full px-3 py-2 rounded-lg border border-emerald-300 bg-emerald-50/40 text-sm focus:outline-none focus:border-emerald-600"
+                  />
+                </div>
+
                 {/* Galeria e Upload de Fotos da Pauta */}
                 <div className="sm:col-span-2 pt-3 border-t border-slate-200 space-y-3">
                   {loadingModalPhotos ? (
@@ -1280,6 +1919,22 @@ export function AdminEditorialPanel({
                                 </a>
                               </div>
                             ))}
+
+                            {modalPhotos.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() => void handleDownloadAllPhotos()}
+                                disabled={downloadingAllPhotos}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#003366] hover:bg-[#00264d] text-white text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-60"
+                              >
+                                <Download className="w-3 h-3" aria-hidden="true" />
+                                <span>
+                                  {downloadingAllPhotos
+                                    ? 'Baixando...'
+                                    : 'Baixar todas'}
+                                </span>
+                              </button>
+                            )}
                           </div>
                         </div>
                       )}

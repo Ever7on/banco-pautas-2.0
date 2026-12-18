@@ -12,11 +12,11 @@ export function HeroSection({ onJumpToForm }: HeroSectionProps) {
     >
       <div className="max-w-5xl mx-auto">
         <p className="text-xs sm:text-sm font-semibold text-[#fef08a] tracking-wide mb-3">
-          Rede de Comunicação · Igrejas e Distritos · Associação Norte do Pará (IASD)
+          Ministério de Comunicação Associação Norte do Pará
         </p>
 
         <h1 className="font-display text-3xl sm:text-4xl lg:text-[2.65rem] font-extrabold leading-[1.18] tracking-tight text-white max-w-3xl [text-wrap:balance] mb-4">
-          Olá, Líder de Comunicação! Que alegria ter você nessa missão.
+          Seja bem-vindo
         </h1>
 
         <p className="text-base sm:text-lg text-slate-100 max-w-2xl leading-relaxed mb-8">

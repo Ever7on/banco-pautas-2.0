@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
   collection,
@@ -14,13 +14,16 @@ import {
   FilePlus2,
   Images,
   LogIn,
+  MessageCircle,
+  Newspaper,
   Pencil,
+  Search,
   Trash2,
   X,
 } from 'lucide-react';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import type { PautaFotoRecord, PautaRecord } from '../types/pauta';
-import { formatDateBR } from '../utils/formatters';
+import { buildSharePublishedWhatsAppUrl, formatDateBR } from '../utils/formatters';
 import { fetchPautaPhotos } from '../utils/pautaPhotos';
 import { StatusIndicator } from './StatusIndicator';
 
@@ -45,12 +48,13 @@ export function MyPautasSection({
 }: MyPautasSectionProps) {
   const [pautas, setPautas] = useState<PautaRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [searchTerm, setSearchTerm] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const [expandedPhotosMap, setExpandedPhotosMap] = useState<
-    Record<string, PautaFotoRecord[]>
+    Record<string, { version: string; photos: PautaFotoRecord[] }>
   >({});
   const [loadingPhotosId, setLoadingPhotosId] = useState<string | null>(null);
   const [lightboxPhoto, setLightboxPhoto] = useState<PautaFotoRecord | null>(null);
@@ -97,21 +101,41 @@ export function MyPautasSection({
     return unsubscribe;
   }, [authReady, uid, emailVerified]);
 
-  async function handleTogglePhotos(pautaId: string) {
-    if (expandedPhotosMap[pautaId]) {
+  const filteredPautas = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    if (!q) return pautas;
+    return pautas.filter((p) => {
+      const hay =
+        `${p.titulo} ${p.departamento} ${p.localDistrito} ${p.status} ${p.descricao}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }, [pautas, searchTerm]);
+
+  function getPhotoVersion(pauta: PautaRecord): string {
+    return `${pauta.fotosCount ?? 0}-${pauta.atualizadoEm?.toMillis() ?? 0}`;
+  }
+
+  async function handleTogglePhotos(pauta: PautaRecord) {
+    const version = getPhotoVersion(pauta);
+    const cached = expandedPhotosMap[pauta.id];
+
+    if (cached && cached.version === version) {
       setExpandedPhotosMap((prev) => {
         const next = { ...prev };
-        delete next[pautaId];
+        delete next[pauta.id];
         return next;
       });
       return;
     }
 
     setActionError(null);
-    setLoadingPhotosId(pautaId);
+    setLoadingPhotosId(pauta.id);
     try {
-      const photos = await fetchPautaPhotos(pautaId);
-      setExpandedPhotosMap((prev) => ({ ...prev, [pautaId]: photos }));
+      const photos = await fetchPautaPhotos(pauta.id);
+      setExpandedPhotosMap((prev) => ({
+        ...prev,
+        [pauta.id]: { version, photos },
+      }));
     } catch {
       setActionError('Não foi possível carregar as fotos desta pauta.');
     } finally {
@@ -190,7 +214,7 @@ export function MyPautasSection({
             Minhas Pautas Enviadas
           </h2>
           <p className="text-sm text-slate-600 mt-0.5">
-            Acompanhe o status editorial e edite sugestões que ainda aguardam triagem.
+            Acompanhe o status editorial, acesse matérias publicadas e edite sugestões em triagem.
           </p>
         </div>
         <button
@@ -202,6 +226,23 @@ export function MyPautasSection({
           <span>Nova Sugestão</span>
         </button>
       </div>
+
+      {pautas.length > 3 && (
+        <div className="relative mb-5">
+          <Search
+            className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+            aria-hidden="true"
+          />
+          <input
+            type="search"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            placeholder="Filtrar suas pautas por título, departamento ou status..."
+            aria-label="Filtrar minhas pautas"
+            className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:border-[#007a87]"
+          />
+        </div>
+      )}
 
       {actionError && (
         <p className="mb-4 text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-4 py-2.5">
@@ -230,13 +271,22 @@ export function MyPautasSection({
             <span>Preencher Primeira Pauta</span>
           </button>
         </div>
+      ) : filteredPautas.length === 0 ? (
+        <div className="py-10 text-center text-sm text-slate-500">
+          Nenhuma pauta encontrada para “{searchTerm}”.
+        </div>
       ) : (
         <div className="divide-y divide-slate-200">
-          {pautas.map((pauta) => {
+          {filteredPautas.map((pauta) => {
             const canEdit = pauta.status === 'Sugestão';
             const isConfirming = confirmDeleteId === pauta.id;
             const fotosCount = pauta.fotosCount ?? 0;
-            const loadedPhotos = expandedPhotosMap[pauta.id];
+            const cachedEntry = expandedPhotosMap[pauta.id];
+            const loadedPhotos =
+              cachedEntry && cachedEntry.version === getPhotoVersion(pauta)
+                ? cachedEntry.photos
+                : undefined;
+            const shareWhatsAppUrl = buildSharePublishedWhatsAppUrl(pauta);
             const hasEventExtras = Boolean(
               pauta.horarioEvento ||
                 pauta.enderecoEvento ||
@@ -276,6 +326,42 @@ export function MyPautasSection({
                 <p className="text-sm text-slate-700 leading-relaxed mb-3 whitespace-pre-line">
                   {pauta.descricao}
                 </p>
+
+                {pauta.linkPublicacao && (
+                  <div className="mb-3 p-3.5 rounded-lg bg-emerald-50/80 border border-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-emerald-900 flex items-center gap-1.5">
+                        <Newspaper className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>Matéria publicada pela Comunicação ANPa</span>
+                      </p>
+                      <p className="text-xs text-emerald-800 truncate mt-0.5">
+                        {pauta.linkPublicacao}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <a
+                        href={pauta.linkPublicacao}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold transition-colors whitespace-nowrap"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>Abrir matéria</span>
+                      </a>
+                      {shareWhatsAppUrl && (
+                        <a
+                          href={shareWhatsAppUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-300 bg-white hover:bg-emerald-100/60 text-emerald-900 text-xs font-semibold transition-colors whitespace-nowrap"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          <span>Compartilhar</span>
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                )}
 
                 {hasEventExtras && (
                   <div className="mb-3 p-3.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700 space-y-1.5">
@@ -336,7 +422,7 @@ export function MyPautasSection({
                     {fotosCount > 0 && (
                       <button
                         type="button"
-                        onClick={() => void handleTogglePhotos(pauta.id)}
+                        onClick={() => void handleTogglePhotos(pauta)}
                         disabled={loadingPhotosId === pauta.id}
                         className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-slate-300 bg-white hover:bg-slate-50 text-[#003366] font-semibold cursor-pointer disabled:opacity-60"
                       >

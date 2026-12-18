@@ -15,6 +15,7 @@ import {
   ListChecks,
   LogIn,
   PlusCircle,
+  RotateCcw,
   Send,
   X,
 } from 'lucide-react';
@@ -62,6 +63,55 @@ const INITIAL_VALUES: PautaFormValues = {
   informacoesAdicionais: '',
 };
 
+const DRAFT_STORAGE_KEY = 'anpa_pauta_draft_v1';
+
+function hasMeaningfulDraft(v: PautaFormValues): boolean {
+  return Boolean(
+    v.titulo.trim() ||
+      v.localDistrito.trim() ||
+      v.dataPrevista.trim() ||
+      v.liderContato.trim() ||
+      v.descricao.trim() ||
+      v.horarioEvento.trim() ||
+      v.enderecoEvento.trim() ||
+      v.publicoEstimado.trim() ||
+      v.convidadosEntrevistados.trim() ||
+      v.linkMaterial.trim() ||
+      v.informacoesAdicionais.trim(),
+  );
+}
+
+function loadDraftFromStorage(): PautaFormValues | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(DRAFT_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<PautaFormValues>;
+    const merged: PautaFormValues = {
+      ...INITIAL_VALUES,
+      ...parsed,
+      departamento: DEPARTAMENTOS.includes(parsed.departamento as Departamento)
+        ? (parsed.departamento as Departamento)
+        : INITIAL_VALUES.departamento,
+      autorizacao: AUTORIZACOES.includes(parsed.autorizacao as AutorizacaoImagem)
+        ? (parsed.autorizacao as AutorizacaoImagem)
+        : INITIAL_VALUES.autorizacao,
+    };
+    return hasMeaningfulDraft(merged) ? merged : null;
+  } catch {
+    return null;
+  }
+}
+
+function clearDraftFromStorage() {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(DRAFT_STORAGE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
 function hasExtraEventFields(pauta: PautaRecord): boolean {
   return Boolean(
     pauta.horarioEvento ||
@@ -70,6 +120,17 @@ function hasExtraEventFields(pauta: PautaRecord): boolean {
       pauta.convidadosEntrevistados ||
       pauta.linkMaterial ||
       pauta.informacoesAdicionais,
+  );
+}
+
+function hasExtraFormValues(v: PautaFormValues): boolean {
+  return Boolean(
+    v.horarioEvento ||
+      v.enderecoEvento ||
+      v.publicoEstimado ||
+      v.convidadosEntrevistados ||
+      v.linkMaterial ||
+      v.informacoesAdicionais,
   );
 }
 
@@ -86,8 +147,18 @@ export function PautaForm({
   const tituloInputRef = useRef<HTMLInputElement | null>(null);
   const sectionRef = useRef<HTMLElement | null>(null);
 
-  const [values, setValues] = useState<PautaFormValues>(INITIAL_VALUES);
-  const [showEventExtras, setShowEventExtras] = useState(false);
+  const [initialDraft] = useState<PautaFormValues | null>(() =>
+    editingPauta ? null : loadDraftFromStorage(),
+  );
+  const [values, setValues] = useState<PautaFormValues>(
+    initialDraft ?? INITIAL_VALUES,
+  );
+  const [draftRestored, setDraftRestored] = useState<boolean>(
+    Boolean(initialDraft),
+  );
+  const [showEventExtras, setShowEventExtras] = useState<boolean>(
+    initialDraft ? hasExtraFormValues(initialDraft) : false,
+  );
   const [photos, setPhotos] = useState<PhotoDraftItem[]>([]);
   const [existingPhotos, setExistingPhotos] = useState<PautaFotoRecord[]>([]);
   const [loadingPhotos, setLoadingPhotos] = useState(false);
@@ -102,6 +173,23 @@ export function PautaForm({
     fotosCount: number;
     isUpdate: boolean;
   } | null>(null);
+
+  // Salva rascunho automático apenas ao preencher uma nova pauta
+  useEffect(() => {
+    if (editingPauta || submittedSummary) return;
+    const timer = window.setTimeout(() => {
+      try {
+        if (hasMeaningfulDraft(values)) {
+          window.localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(values));
+        } else {
+          window.localStorage.removeItem(DRAFT_STORAGE_KEY);
+        }
+      } catch {
+        // ignore storage quota errors
+      }
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, [values, editingPauta, submittedSummary]);
 
   useEffect(() => {
     if (user?.displayName && !editingPauta) {
@@ -391,6 +479,8 @@ export function PautaForm({
           fotosCount: photos.length,
           isUpdate: false,
         });
+        clearDraftFromStorage();
+        setDraftRestored(false);
         setPhotos([]);
         setExistingPhotos([]);
       }
@@ -408,6 +498,8 @@ export function PautaForm({
   }
 
   function handleResetForm() {
+    clearDraftFromStorage();
+    setDraftRestored(false);
     setSubmittedSummary(null);
     setErrorMsg(null);
     setShowEventExtras(false);
@@ -418,6 +510,17 @@ export function PautaForm({
       liderNome: user?.displayName ?? '',
     });
     setTimeout(() => tituloInputRef.current?.focus(), 100);
+  }
+
+  function handleDiscardDraft() {
+    clearDraftFromStorage();
+    setDraftRestored(false);
+    setShowEventExtras(false);
+    setErrorMsg(null);
+    setValues({
+      ...INITIAL_VALUES,
+      liderNome: user?.displayName ?? '',
+    });
   }
 
   return (
@@ -495,6 +598,13 @@ export function PautaForm({
                 onClick={() => {
                   setPhotos([]);
                   setExistingPhotos([]);
+                  setDraftRestored(false);
+                  setShowEventExtras(false);
+                  setErrorMsg(null);
+                  setValues({
+                    ...INITIAL_VALUES,
+                    liderNome: user?.displayName ?? '',
+                  });
                   onCancelEdit();
                 }}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
@@ -504,6 +614,23 @@ export function PautaForm({
               </button>
             )}
           </div>
+
+          {draftRestored && !editingPauta && (
+            <div className="mb-5 px-4 py-3 rounded-lg bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+              <p className="text-xs text-slate-700">
+                <strong className="text-[#003366]">Rascunho restaurado automaticamente.</strong>{' '}
+                Continue de onde parou — lembre-se de anexar fotos novamente, se desejar.
+              </p>
+              <button
+                type="button"
+                onClick={handleDiscardDraft}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-red-700 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Limpar rascunho</span>
+              </button>
+            </div>
+          )}
 
           {!user && (
             <div className="mb-6 p-4 rounded-lg bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">

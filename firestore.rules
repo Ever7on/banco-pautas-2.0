@@ -79,7 +79,7 @@ service cloud.firestore {
           'horarioEvento', 'enderecoEvento', 'publicoEstimado',
           'convidadosEntrevistados', 'linkMaterial', 'informacoesAdicionais', 'fotosCount',
           'status', 'prioridade', 'formato', 'responsavel', 'origem', 'autorUid',
-          'autorEmail', 'criadoEm', 'notasEditoriais', 'atualizadoEm'
+          'autorEmail', 'criadoEm', 'notasEditoriais', 'linkPublicacao', 'atualizadoEm'
         ]) &&
         data.titulo is string && data.titulo.size() >= 5 && data.titulo.size() <= 160 &&
         data.departamento is string && isValidDepartamento(data.departamento) &&
@@ -106,6 +106,7 @@ service cloud.firestore {
         data.autorEmail is string && data.autorEmail.size() >= 3 && data.autorEmail.size() <= 254 &&
         data.criadoEm is timestamp &&
         (!('notasEditoriais' in data) || (data.notasEditoriais is string && data.notasEditoriais.size() <= 1000)) &&
+        (!('linkPublicacao' in data) || (data.linkPublicacao is string && data.linkPublicacao.size() <= 400 && (data.linkPublicacao == '' || data.linkPublicacao.matches('^https?:\\/\\/.+$')))) &&
         (!('atualizadoEm' in data) || data.atualizadoEm is timestamp);
     }
 
@@ -148,7 +149,7 @@ service cloud.firestore {
           'horarioEvento', 'enderecoEvento', 'publicoEstimado',
           'convidadosEntrevistados', 'linkMaterial', 'informacoesAdicionais', 'fotosCount',
           'status', 'prioridade', 'formato', 'responsavel', 'origem', 'autorUid',
-          'autorEmail', 'criadoEm', 'notasEditoriais'
+          'autorEmail', 'criadoEm', 'notasEditoriais', 'linkPublicacao'
         ]) &&
         isValidPauta(data) &&
         data.autorUid == request.auth.uid &&
@@ -215,7 +216,7 @@ service cloud.firestore {
             'liderNome', 'liderContato', 'personagem', 'descricao',
             'horarioEvento', 'enderecoEvento', 'publicoEstimado',
             'convidadosEntrevistados', 'linkMaterial', 'informacoesAdicionais', 'fotosCount',
-            'status', 'prioridade', 'formato', 'responsavel', 'notasEditoriais', 'atualizadoEm'
+            'status', 'prioridade', 'formato', 'responsavel', 'notasEditoriais', 'linkPublicacao', 'atualizadoEm'
           ])
         ) || (
           existing().autorUid == request.auth.uid &&

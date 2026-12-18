@@ -61,6 +61,7 @@ export const PAUTA_CONSTRAINTS = {
   fotosCount: { min: 0, max: 5 },
   responsavel: { minLength: 2, maxLength: 100 },
   notasEditoriais: { maxLength: 1000 },
+  linkPublicacao: { maxLength: 400, pattern: /^https?:\/\/.+$/ },
 } as const;
 
 export const FOTO_CONSTRAINTS = {
@@ -101,6 +102,7 @@ export interface PautaRecord {
   autorUid: string;
   autorEmail: string;
   notasEditoriais?: string;
+  linkPublicacao?: string;
   criadoEm?: Timestamp | null;
   atualizadoEm?: Timestamp | null;
 }
