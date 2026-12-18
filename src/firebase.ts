@@ -115,7 +115,7 @@ export function getAuthErrorMessage(err: unknown): string {
       if (isEmbeddedIframe()) {
         return 'O navegador bloqueou a janela do Google dentro desta visualização. Abra o portal em uma nova aba, permita pop-ups ou entre com e-mail e senha abaixo.';
       }
-      return 'O navegador bloqueou a janela de login do Google. Permita pop-ups para este site ou entre com e-mail e senha abaixo.';
+      return `O navegador bloqueou a janela de login do Google em "${host}". Permita pop-ups para esse endereço, desative bloqueadores de anúncios/extensões e recarregue a página (F5) — ou use e-mail e senha abaixo.`;
     case 'auth/web-storage-unsupported':
       return 'Este navegador bloqueou o armazenamento necessário para concluir o login do Google. Ative os cookies ou use a opção de e-mail e senha abaixo.';
     case 'auth/operation-not-allowed':
