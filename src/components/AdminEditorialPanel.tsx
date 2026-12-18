@@ -36,7 +36,12 @@ import {
 import * as XLSX from 'xlsx';
 import { BrandMark } from './BrandMark';
 import { PhotoUploadField } from './PhotoUploadField';
-import { db, handleFirestoreError, OperationType } from '../firebase';
+import {
+  BOOTSTRAPPED_ADMIN_EMAIL,
+  db,
+  handleFirestoreError,
+  OperationType,
+} from '../firebase';
 import {
   AUTORIZACOES,
   DEPARTAMENTOS,
@@ -62,10 +67,12 @@ import { fetchPautaPhotos, syncPautaPhotos } from '../utils/pautaPhotos';
 
 interface AdminEditorialPanelProps {
   user: User | null;
+  emailVerified: boolean;
   authReady: boolean;
   authBusy: boolean;
   isAdmin: boolean;
   onSignIn: () => Promise<void>;
+  onSignOut: () => Promise<void>;
   onGoToPortal: () => void;
 }
 
@@ -130,10 +137,12 @@ function getLeaderContactTarget(pauta: PautaRecord): string {
 
 export function AdminEditorialPanel({
   user,
+  emailVerified,
   authReady,
   authBusy,
   isAdmin,
   onSignIn,
+  onSignOut,
   onGoToPortal,
 }: AdminEditorialPanelProps) {
   const [pautas, setPautas] = useState<PautaRecord[]>([]);
@@ -734,6 +743,10 @@ export function AdminEditorialPanel({
   }
 
   if (!isAdmin) {
+    const isAdminEmailUnverified =
+      !emailVerified &&
+      user.email?.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
+
     return (
       <section className="min-h-[75vh] flex items-center justify-center py-8">
         <div className="w-full max-w-lg bg-white rounded-xl border border-slate-200 p-8 text-center shadow-sm">
@@ -741,10 +754,27 @@ export function AdminEditorialPanel({
             <ShieldAlert className="w-6 h-6" aria-hidden="true" />
           </div>
           <h1 className="font-display text-xl font-bold text-[#003366] mb-2">
-            Acesso exclusivo do administrador
+            {isAdminEmailUnverified
+              ? 'Confirme seu e-mail administrativo'
+              : 'Acesso exclusivo do administrador'}
           </h1>
           <p className="text-sm text-slate-600 leading-relaxed mb-6">
-            A conta <strong className="text-slate-800">{user.email}</strong> não tem permissão para acessar o Painel Editorial. Apenas a conta administrativa configurada pode visualizar e gerenciar todas as pautas.
+            {isAdminEmailUnverified ? (
+              <>
+                Você entrou com a conta administrativa{' '}
+                <strong className="text-slate-800">{user.email}</strong>, mas o
+                e-mail ainda não está confirmado. Clique no link enviado para sua
+                caixa de entrada (ou entre com o Google) para liberar o Painel
+                Editorial.
+              </>
+            ) : (
+              <>
+                A conta <strong className="text-slate-800">{user.email}</strong>{' '}
+                não tem permissão para acessar o Painel Editorial. Apenas a conta
+                administrativa configurada pode visualizar e gerenciar todas as
+                pautas.
+              </>
+            )}
           </p>
           <div className="flex flex-wrap items-center justify-center gap-3">
             <button
@@ -754,7 +784,15 @@ export function AdminEditorialPanel({
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#003366] hover:bg-[#00264d] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer disabled:opacity-60"
             >
               <LogIn className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>Trocar conta</span>
+              <span>{isAdminEmailUnverified ? 'Entrar com Google' : 'Trocar conta'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void onSignOut()}
+              disabled={authBusy}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold transition-colors cursor-pointer disabled:opacity-60"
+            >
+              <span>Sair</span>
             </button>
             <button
               type="button"

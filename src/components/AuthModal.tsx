@@ -68,14 +68,8 @@ export function AuthModal({
     setPopupBlockedHint(false);
     onClearExternalError?.();
     setBusy(true);
-    let redirecting = false;
     try {
-      const signedInUser = await googlePromise;
-      if (signedInUser === null) {
-        redirecting = true;
-        setInfoMsg('Redirecionando para o login do Google...');
-        return;
-      }
+      await googlePromise;
       onClose();
     } catch (err) {
       const code =
@@ -95,9 +89,7 @@ export function AuthModal({
       }
       setErrorMsg(getAuthErrorMessage(err));
     } finally {
-      if (!redirecting) {
-        setBusy(false);
-      }
+      setBusy(false);
     }
   }
 
@@ -267,24 +259,39 @@ export function AuthModal({
                 />
                 <span>{errorMsg}</span>
               </div>
-              {popupBlockedHint && isInAppBrowser() && (
-                <button
-                  type="button"
-                  onClick={() => void handleCopyCurrentUrl()}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-white border border-red-200 text-red-800 hover:bg-red-100/50 font-semibold transition-colors cursor-pointer"
-                >
-                  {copiedLink ? (
-                    <>
-                      <Check className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Link copiado! Cole no Chrome ou Safari</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Copiar link para abrir no navegador</span>
-                    </>
+              {popupBlockedHint && (
+                <div className="flex flex-wrap gap-2 pt-0.5">
+                  {isInAppBrowser() && (
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyCurrentUrl()}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-white border border-red-200 text-red-800 hover:bg-red-100/50 font-semibold transition-colors cursor-pointer"
+                    >
+                      {copiedLink ? (
+                        <>
+                          <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Link copiado! Cole no Chrome ou Safari</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Copiar link para abrir no navegador</span>
+                        </>
+                      )}
+                    </button>
                   )}
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      switchMode('reset');
+                      requestAnimationFrame(() => emailInputRef.current?.focus());
+                    }}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-white border border-red-200 text-red-800 hover:bg-red-100/50 font-semibold transition-colors cursor-pointer"
+                  >
+                    <Mail className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Definir senha para entrar sem pop-up</span>
+                  </button>
+                </div>
               )}
             </div>
           )}

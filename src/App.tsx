@@ -69,7 +69,7 @@ function PortalContent() {
         Boolean(
           nextUser &&
             verified &&
-            nextUser.email === BOOTSTRAPPED_ADMIN_EMAIL,
+            nextUser.email?.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase(),
         ),
       );
       setAuthReady(true);
@@ -100,7 +100,7 @@ function PortalContent() {
       Boolean(
         refreshed &&
           verified &&
-          refreshed.email === BOOTSTRAPPED_ADMIN_EMAIL,
+          refreshed.email?.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase(),
       ),
     );
     return verified;
@@ -178,10 +178,12 @@ function PortalContent() {
 
           <AdminEditorialPanel
             user={user}
+            emailVerified={emailVerified}
             authReady={authReady}
             authBusy={authBusy}
             isAdmin={isAdmin}
             onSignIn={async () => openAuthModal()}
+            onSignOut={handleSignOut}
             onGoToPortal={() => navigateToPortal('portal')}
           />
         </main>

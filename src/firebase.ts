@@ -8,7 +8,6 @@ import {
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
-  signInWithRedirect,
   signOut,
   updateProfile,
   type User,
@@ -46,31 +45,12 @@ export function isInAppBrowser(): boolean {
   );
 }
 
-export function canUseRedirectFallback(): boolean {
-  return !isEmbeddedIframe() && !isInAppBrowser();
-}
-
-export async function signInWithGoogle(): Promise<User | null> {
+export async function signInWithGoogle(): Promise<User> {
   // Inicia o popup imediatamente para preservar o gesto do usuário no navegador.
-  const popupPromise = signInWithPopup(auth, googleProvider);
-  try {
-    const result = await popupPromise;
-    return result.user;
-  } catch (err) {
-    const code =
-      typeof err === 'object' && err !== null && 'code' in err
-        ? String((err as { code: unknown }).code)
-        : '';
-    if (code === 'auth/popup-blocked' && canUseRedirectFallback()) {
-      await signInWithRedirect(auth, googleProvider);
-      return null;
-    }
-    throw err;
-  }
-}
-
-export async function signInWithGoogleRedirect(): Promise<void> {
-  await signInWithRedirect(auth, googleProvider);
+  // Evita signInWithRedirect automático em domínio cruzado, pois Chrome/Safari bloqueiam
+  // o armazenamento de terceiros e devolvem o usuário deslogado para a tela inicial.
+  const result = await signInWithPopup(auth, googleProvider);
+  return result.user;
 }
 
 export async function resolveGoogleRedirectResult(): Promise<User | null> {
@@ -146,10 +126,12 @@ export function getAuthErrorMessage(err: unknown): string {
       return 'Informe um endereço de e-mail válido.';
     case 'auth/weak-password':
       return 'A senha deve ter pelo menos 6 caracteres.';
+    case 'auth/account-exists-with-different-credential':
+      return 'Este e-mail já está vinculado a outro método de login (como Google). Clique em "Continuar com Google" ou use "Esqueci minha senha".';
     case 'auth/invalid-credential':
     case 'auth/wrong-password':
     case 'auth/user-not-found':
-      return 'E-mail ou senha incorretos. Confira os dados ou crie uma conta.';
+      return 'E-mail ou senha incorretos. Se esta conta foi criada com o Google, clique em "Continuar com Google" ou use "Esqueci minha senha" para definir uma senha.';
     case 'auth/too-many-requests':
       return 'Muitas tentativas seguidas. Aguarde alguns minutos antes de tentar novamente.';
     default:
