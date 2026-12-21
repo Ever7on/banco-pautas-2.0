@@ -8,7 +8,6 @@ export type PortalTab = 'portal' | 'minhas-pautas';
 interface HeaderProps {
   user: User | null;
   authReady: boolean;
-  isAdmin: boolean;
   isAdminView: boolean;
   activeTab: PortalTab;
   onSelectTab: (tab: PortalTab) => void;
@@ -23,7 +22,6 @@ interface HeaderProps {
 export function Header({
   user,
   authReady,
-  isAdmin,
   isAdminView,
   activeTab,
   onSelectTab,
@@ -126,15 +124,6 @@ export function Header({
               >
                 Minhas Pautas
               </button>
-              {isAdmin && (
-                <button
-                  type="button"
-                  onClick={onOpenAdmin}
-                  className="text-[#fef08a] hover:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 cursor-pointer font-semibold"
-                >
-                  Painel Editorial
-                </button>
-              )}
             </>
           )}
         </nav>
@@ -230,15 +219,6 @@ export function Header({
               >
                 Minhas Pautas
               </button>
-              {isAdmin && (
-                <button
-                  type="button"
-                  onClick={() => closeAndRun(onOpenAdmin)}
-                  className="w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-[#fef08a] hover:bg-white/10 transition-colors cursor-pointer"
-                >
-                  Painel Editorial
-                </button>
-              )}
             </>
           )}
         </nav>

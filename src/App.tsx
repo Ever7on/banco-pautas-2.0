@@ -154,7 +154,6 @@ function PortalContent() {
       <Header
         user={user}
         authReady={authReady}
-        isAdmin={isAdmin}
         isAdminView={isAdminView}
         activeTab={activeTab}
         onSelectTab={(tab) => navigateToPortal(tab)}
