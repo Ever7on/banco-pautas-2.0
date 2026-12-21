@@ -68,8 +68,14 @@ export function AuthModal({
     setPopupBlockedHint(false);
     onClearExternalError?.();
     setBusy(true);
+    let redirecting = false;
     try {
-      await googlePromise;
+      const signedInUser = await googlePromise;
+      if (signedInUser === null) {
+        redirecting = true;
+        setInfoMsg('Redirecionando para o login do Google...');
+        return;
+      }
       onClose();
     } catch (err) {
       const code =
@@ -89,7 +95,9 @@ export function AuthModal({
       }
       setErrorMsg(getAuthErrorMessage(err));
     } finally {
-      setBusy(false);
+      if (!redirecting) {
+        setBusy(false);
+      }
     }
   }
 

@@ -8,6 +8,7 @@ import {
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   updateProfile,
   type User,
@@ -19,7 +20,19 @@ import {
 } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
-const app = initializeApp(firebaseConfig);
+const configuredAuthDomain =
+  (import.meta.env.VITE_FIREBASE_AUTH_DOMAIN as string | undefined)?.trim() || '';
+
+export const isSameOriginAuthActive =
+  typeof window !== 'undefined' &&
+  Boolean(configuredAuthDomain) &&
+  window.location.hostname.toLowerCase() === configuredAuthDomain.toLowerCase();
+
+const runtimeFirebaseConfig = isSameOriginAuthActive
+  ? { ...firebaseConfig, authDomain: configuredAuthDomain }
+  : firebaseConfig;
+
+const app = initializeApp(runtimeFirebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 
@@ -45,12 +58,31 @@ export function isInAppBrowser(): boolean {
   );
 }
 
-export async function signInWithGoogle(): Promise<User> {
+export async function signInWithGoogle(): Promise<User | null> {
   // Inicia o popup imediatamente para preservar o gesto do usuário no navegador.
-  // Evita signInWithRedirect automático em domínio cruzado, pois Chrome/Safari bloqueiam
-  // o armazenamento de terceiros e devolvem o usuário deslogado para a tela inicial.
-  const result = await signInWithPopup(auth, googleProvider);
-  return result.user;
+  const popupPromise = signInWithPopup(auth, googleProvider);
+  try {
+    const result = await popupPromise;
+    return result.user;
+  } catch (err) {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code: unknown }).code)
+        : '';
+    // Somente faz fallback automático para redirecionamento quando o authDomain
+    // estiver no mesmo domínio (proxy /__/auth/*), evitando perda de sessão por
+    // bloqueio de cookies/armazenamento de terceiros em Chrome/Safari.
+    if (
+      code === 'auth/popup-blocked' &&
+      isSameOriginAuthActive &&
+      !isEmbeddedIframe() &&
+      !isInAppBrowser()
+    ) {
+      await signInWithRedirect(auth, googleProvider);
+      return null;
+    }
+    throw err;
+  }
 }
 
 export async function resolveGoogleRedirectResult(): Promise<User | null> {
